@@ -1436,29 +1436,37 @@ function settleStakes(matchId, as1, as2){
 function settleAllStakes(){
   if(currentPlayer !== ADMIN) return;
   if(!state.stakes) return;
-  var chipState={}; var updates={};
-  function getC(pl){ if(!chipState[pl]){ var c=Object.assign({bal:0},state.chips[pl]||{}); _alignTour(c); chipState[pl]=c; } return chipState[pl]; }
+  var mx=BARRACKS.mult, econ=BARRACKS.economy;
   Object.keys(state.stakes).forEach(function(pl){
     var ps=state.stakes[pl]; if(!ps) return;
-    var mks=Object.keys(ps).filter(function(mk){ var st=ps[mk]; if(!st||st.settled) return false; var a=state.actuals&&state.actuals[mk]; return a&&a.s1!==undefined&&a.s2!==undefined; });
+    var mks=Object.keys(ps).filter(function(mk){ var a=state.actuals&&state.actuals[mk]; return a&&a.s1!==undefined&&a.s2!==undefined; });
+    if(!mks.length) return;
     mks.sort(function(x,y){ return (ps[x].ts||0)-(ps[y].ts||0); });
+    var dirty=mks.some(function(mk){ var st=ps[mk]; var a=state.actuals[mk]; return !st.settled || st.as1!==a.s1 || st.as2!==a.s2; });
+    if(!dirty) return;
+    var c=Object.assign({bal:0},state.chips[pl]||{}); _alignTour(c);
+    var prev=0; mks.forEach(function(mk){ var st=ps[mk]; if(st.settled){ prev+=(typeof st.chipDelta==='number')?st.chipDelta:(st.payout||0); } });
+    c.bal=(c.bal||0)-prev; c.tourNet=(c.tourNet||0)-prev;
+    var streak=0; var updates={};
     mks.forEach(function(mk){
       var st=ps[mk]; var a=state.actuals[mk]; var as1=a.s1,as2=a.s2;
       var ps1=(st.s1!==undefined)?st.s1:(state.predictions[pl]&&state.predictions[pl][mk]?state.predictions[pl][mk].s1:undefined);
       var ps2=(st.s2!==undefined)?st.s2:(state.predictions[pl]&&state.predictions[pl][mk]?state.predictions[pl][mk].s2:undefined);
       var mult=0;
       if(ps1!==undefined&&ps2!==undefined){ var pr=ps1>ps2?1:(ps1<ps2?-1:0), ar=as1>as2?1:(as1<as2?-1:0);
-        if(ps1===as1&&ps2===as2) mult=BARRACKS.mult.exact; else if(pr===ar&&(ps1-ps2)===(as1-as2)) mult=BARRACKS.mult.resultGD; else if(pr===ar) mult=BARRACKS.mult.result; }
-      var c=getC(pl); var won=mult>0; var pre=c.streak||0;
-      var eff=won?(pre>=3?mult+BARRACKS.mult.streakBoost:mult):0;
+        if(ps1===as1&&ps2===as2) mult=mx.exact; else if(pr===ar&&(ps1-ps2)===(as1-as2)) mult=mx.resultGD; else if(pr===ar) mult=mx.result; }
+      var won=mult>0; var pre=streak;
+      var eff=won?(pre>=3?mult+mx.streakBoost:mult):0;
       var payout=won?Math.floor(st.amt*eff):0;
-      c.bal=(c.bal||0)+payout; c.tourNet=(c.tourNet||0)+payout;
-      if(won){ c.streak=pre+1; if(c.streak%BARRACKS.economy.streakAt===0){ c.bal+=BARRACKS.economy.streakBonus; c.tourNet+=BARRACKS.economy.streakBonus; } } else { c.streak=0; }
-      updates[pl+'||'+mk]={ settled:true, mult:mult, payout:payout, won:won, as1:as1, as2:as2 };
+      var delta=payout;
+      if(won){ streak=pre+1; if(streak%econ.streakAt===0){ delta+=econ.streakBonus; } } else { streak=0; }
+      c.bal=(c.bal||0)+delta; c.tourNet=(c.tourNet||0)+delta;
+      updates[mk]={ settled:true, mult:mult, payout:payout, won:won, as1:as1, as2:as2, chipDelta:delta };
     });
+    c.streak=streak;
+    db.ref('pl2627/chips/'+pl).set(c);
+    Object.keys(updates).forEach(function(mk){ db.ref('pl2627/stakes/'+pl+'/'+mk).update(updates[mk]); });
   });
-  Object.keys(chipState).forEach(function(pl){ db.ref('pl2627/chips/'+pl).set(chipState[pl]); });
-  Object.keys(updates).forEach(function(k){ var p=k.split('||'); db.ref('pl2627/stakes/'+p[0]+'/'+p[1]).update(updates[k]); });
 }
 function adminSettleNow(){
   if(currentPlayer!==ADMIN) return;
@@ -1535,9 +1543,18 @@ function settleDuels(){
   var deltas={}; function add(pl,b,n){ if(!deltas[pl]) deltas[pl]={bal:0,net:0}; deltas[pl].bal+=b; deltas[pl].net+=n; }
   var updates={};
   Object.keys(state.duels).forEach(function(id){
-    var d=state.duels[id]; if(!d||d.status!=='active') return;
+    var d=state.duels[id]; if(!d) return;
+    if(d.status!=='active' && d.status!=='settled') return;
     if(!duelMWResulted(d.mw)) return;
-    var p1=duelPts(d.from,d.mw), p2=duelPts(d.to,d.mw); var pot=d.ante*2; var winner;
+    var p1=duelPts(d.from,d.mw), p2=duelPts(d.to,d.mw);
+    if(d.status==='settled' && d.fromPts===p1 && d.toPts===p2) return;
+    if(d.status==='settled'){
+      var pot0=d.ante*2;
+      if(d.winner==='draw'){ add(d.from,-d.ante,-d.ante); add(d.to,-d.ante,-d.ante); }
+      else if(d.winner===d.from){ add(d.from,-pot0,-pot0); }
+      else if(d.winner===d.to){ add(d.to,-pot0,-pot0); }
+    }
+    var pot=d.ante*2; var winner;
     if(p1>p2){ winner=d.from; add(d.from,pot,pot); }
     else if(p2>p1){ winner=d.to; add(d.to,pot,pot); }
     else { winner='draw'; add(d.from,d.ante,d.ante); add(d.to,d.ante,d.ante); }
