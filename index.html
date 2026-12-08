@@ -1155,7 +1155,8 @@ function doClaim(){
     if(!p){ err.textContent='Name not found. Check your spelling.'; return; }
     if(p.uid && p.uid!==_pendingGoogleUid){ err.textContent='This name is already linked to another Google account.'; return; }
     if(p.pin!==pin){ err.textContent='Wrong PIN'; return; }
-    db.ref('pl2627/players/'+name+'/uid').set(_pendingGoogleUid, function(){
+    db.ref('pl2627/players/'+name+'/uid').set(_pendingGoogleUid, function(werr){
+      if(werr){ err.textContent='Could not save link (check database rules): '+werr.message; return; }
       _pendingGoogleUid=null;
       enterAsPlayer(name);
     });
@@ -1191,7 +1192,7 @@ function linkGoogleInApp(){
       Object.keys(players).forEach(function(n){ if(n!==currentPlayer && players[n] && players[n].uid===uid) clash=n; });
       var e=document.getElementById('linkGErr');
       if(clash){ if(e) e.textContent='This Google account is already linked to '+clash+'.'; return; }
-      db.ref('pl2627/players/'+currentPlayer+'/uid').set(uid, function(){ render(); });
+      db.ref('pl2627/players/'+currentPlayer+'/uid').set(uid, function(werr){ if(werr){ if(e) e.textContent='Could not save link (check database rules): '+werr.message; return; } render(); });
     });
   }).catch(function(err){ var e=document.getElementById('linkGErr'); if(e) e.textContent=(err&&err.message)?err.message:'Sign in failed'; });
 }
