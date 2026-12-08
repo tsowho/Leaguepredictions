@@ -1051,7 +1051,7 @@ function doLogin() {
     if(!p) { err.textContent = 'Player not found. Sign up first!'; return; }
     if(p.pin !== pin) { err.textContent = 'Wrong PIN'; return; }
     currentPlayer = name;
-    localStorage.setItem('lp_player', name);
+    localStorage.setItem('lp_player', name); if(typeof stampAuthEpoch==='function') stampAuthEpoch();
     document.getElementById('loginScreen').style.display = 'none';
     document.getElementById('app').style.display = '';
     document.getElementById('chatFab').style.display = '';
@@ -1073,7 +1073,7 @@ function doSignup() {
     if(snap.val()) { err.textContent = 'Name already taken'; return; }
     db.ref('pl2627/players/' + name).set({ pin: pin, joinedAt: Date.now() });
     currentPlayer = name;
-    localStorage.setItem('lp_player', name);
+    localStorage.setItem('lp_player', name); if(typeof stampAuthEpoch==='function') stampAuthEpoch();
     document.getElementById('loginScreen').style.display = 'none';
     document.getElementById('app').style.display = '';
     document.getElementById('chatFab').style.display = '';
@@ -1091,9 +1091,14 @@ function logout() {
 }
 
 // Auto-login
+function stampAuthEpoch(){ try{ db.ref('pl2627/config/authEpoch').once('value',function(s){ localStorage.setItem('lp_authEpoch', String(s.val()||0)); }); }catch(e){} }
 (function() {
   var saved = localStorage.getItem('lp_player');
-  if(saved) {
+  if(!saved) return;
+  db.ref('pl2627/config/authEpoch').once('value', function(es){
+    var serverEpoch = es.val()||0;
+    var localEpoch = parseInt(localStorage.getItem('lp_authEpoch')||'0',10);
+    if(serverEpoch > localEpoch){ localStorage.removeItem('lp_player'); return; }
     db.ref('pl2627/players/' + saved).once('value', function(snap) {
       if(snap.val()) {
         currentPlayer = saved;
@@ -1103,7 +1108,7 @@ function logout() {
         render();
       }
     });
-  }
+  });
 })();
 
 // ===== PLAYER GOOGLE LOGIN (migration, gated for testing) =====
@@ -1111,7 +1116,7 @@ var GOOGLE_LOGIN_TEST_NAMES = ['Tg']; // empty array = open to everyone
 var _pendingGoogleUid = null;
 function enterAsPlayer(name){
   currentPlayer = name;
-  localStorage.setItem('lp_player', name);
+  localStorage.setItem('lp_player', name); if(typeof stampAuthEpoch==='function') stampAuthEpoch();
   document.getElementById('claimForm').style.display='none';
   document.getElementById('loginForm').style.display='';
   document.getElementById('loginScreen').style.display = 'none';
@@ -1161,6 +1166,45 @@ function cancelClaim(){
   document.getElementById('claimForm').style.display='none';
   document.getElementById('loginForm').style.display='';
   try{ auth.signOut(); }catch(e){}
+}
+
+// ===== IN-APP GOOGLE LINK + FORCE RE-LOGIN (migration tools) =====
+function brkPlayerLinkBanner(){
+  if(!currentPlayer) return '';
+  if(GOOGLE_LOGIN_TEST_NAMES.length && GOOGLE_LOGIN_TEST_NAMES.indexOf(currentPlayer)===-1) return '';
+  var p=state.players[currentPlayer];
+  if(p && p.uid) return '<div style="display:flex;align-items:center;gap:8px;background:rgba(47,211,155,.08);border:1px solid rgba(47,211,155,.3);border-radius:10px;padding:10px 12px;margin-bottom:12px;font-size:12px"><span style="color:#2fd39b;font-weight:700">&#128274; Account secured</span><span style="color:var(--muted)">Linked to Google. One tap to sign in next time.</span></div>';
+  return '<div style="background:rgba(66,133,244,.1);border:1px solid rgba(66,133,244,.4);border-radius:12px;padding:12px;margin-bottom:12px">'
+    +'<div style="font-size:13px;font-weight:700;color:#8ab4f8;margin-bottom:6px">&#128274; Secure your account</div>'
+    +'<div style="font-size:12px;color:var(--muted);margin-bottom:10px">Link Google so only you can log in as <b>'+currentPlayer+'</b>. No PIN to remember, no logout needed.</div>'
+    +'<button onclick="linkGoogleInApp()" style="display:flex;align-items:center;justify-content:center;gap:8px;width:100%;background:#fff;color:#1f2937;border:none;border-radius:8px;padding:10px;font-weight:700;font-size:13px;cursor:pointer"><span style="font-weight:800;color:#4285F4">G</span> Link Google sign in</button>'
+    +'<div id="linkGErr" style="font-size:12px;color:#e2706e;margin-top:8px"></div></div>';
+}
+function linkGoogleInApp(){
+  if(!currentPlayer) return;
+  if(GOOGLE_LOGIN_TEST_NAMES.length && GOOGLE_LOGIN_TEST_NAMES.indexOf(currentPlayer)===-1){ alert('Google linking is still in testing.'); return; }
+  var provider=new firebase.auth.GoogleAuthProvider();
+  auth.signInWithPopup(provider).then(function(res){
+    var uid=res.user.uid;
+    db.ref('pl2627/players').once('value', function(snap){
+      var players=snap.val()||{}; var clash=null;
+      Object.keys(players).forEach(function(n){ if(n!==currentPlayer && players[n] && players[n].uid===uid) clash=n; });
+      var e=document.getElementById('linkGErr');
+      if(clash){ if(e) e.textContent='This Google account is already linked to '+clash+'.'; return; }
+      db.ref('pl2627/players/'+currentPlayer+'/uid').set(uid, function(){ render(); });
+    });
+  }).catch(function(err){ var e=document.getElementById('linkGErr'); if(e) e.textContent=(err&&err.message)?err.message:'Sign in failed'; });
+}
+function forceReloginAll(){
+  if(currentPlayer!==ADMIN) return;
+  if(!requireAdminAuth()) return;
+  if(!confirm('Force ALL players to log in again on their next visit? Their current session ends. Accounts and data are kept.')) return;
+  var T=Date.now();
+  db.ref('pl2627/config/authEpoch').set(T, function(err){
+    if(err){ alert('Could not set it: '+err.message); return; }
+    localStorage.setItem('lp_authEpoch', String(T));
+    alert('Done. Everyone will be asked to log in again next time they open the app.');
+  });
 }
 
 // ===== ADMIN AUTH (Stage 6 security) =====
@@ -1853,6 +1897,7 @@ function brkAdminControls(){
   h+='<button onclick="adminSettleNow()" style="width:100%;background:#1d9e75;color:#fff;border:none;border-radius:9px;padding:10px;font-size:12px;font-weight:700;cursor:pointer;margin-top:10px">&#9881;&#65039; Settle all stakes and duels now</button>';
   h+='<div style="border-top:1px solid var(--border);margin-top:12px;padding-top:12px">';
   h+='<div style="font-size:12px;color:var(--muted);margin-bottom:8px">Launch status: Barracks is <b style="color:'+(BARRACKS.live?'#2fd39b':'#f2b01e')+'">'+(BARRACKS.live?'LIVE for everyone':'gated to admin + testers')+'</b></div>';
+  h+='<button onclick="forceReloginAll()" style="width:100%;background:#15202f;border:1px solid #4285F4;color:#8ab4f8;border-radius:9px;padding:10px;font-size:12px;font-weight:700;cursor:pointer;margin-bottom:8px">&#128274; Force everyone to re-login (Google rollout)</button>';
   h+='<button onclick="resetBarracks()" style="width:100%;background:#2a1414;border:1px solid #e24b4a;color:#ff9a98;border-radius:9px;padding:10px;font-size:12px;font-weight:700;cursor:pointer">&#9851;&#65039; Clean reset for launch (wipe test chips, stakes, duels, payouts)</button>';
   h+='</div>';
   h+='</div>';
@@ -2070,7 +2115,7 @@ function renderDashboard() {
   var isAdmin = currentPlayer === ADMIN;
 
   // Header
-  h += '<div class="header"><h2>&#128075; Hey, ' + currentPlayer + '</h2><span class="user-info" onclick="logout()">Log out</span></div>';
+  h += '<div class="header"><h2>&#128075; Hey, ' + currentPlayer + '</h2><span class="user-info" onclick="logout()">Log out</span></div>'; h += brkPlayerLinkBanner();
 
   // Stats
   var lb = getLeaderboard();
@@ -3044,7 +3089,7 @@ renderDashboard = function() {
   var isAdmin = currentPlayer === ADMIN;
 
   // Header
-  h += '<div class="header"><h2>&#128075; Hey, ' + currentPlayer + '</h2><span class="user-info" onclick="logout()">Log out</span></div>';
+  h += '<div class="header"><h2>&#128075; Hey, ' + currentPlayer + '</h2><span class="user-info" onclick="logout()">Log out</span></div>'; h += brkPlayerLinkBanner();
 
   // Login streak banner
   h += loginStreakHTML();
