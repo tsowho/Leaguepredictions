@@ -315,6 +315,13 @@ body.theme-light .match-inputs input { background:#eef2f6; }
         <button class="btn" onclick="doLogin()">Log In</button>
         <span class="toggle" onclick="toggleSignup()" id="signupToggle">New here? Sign up</span>
         <div id="loginError" class="error"></div>
+        <div style="display:flex;align-items:center;gap:10px;margin:16px 0 12px">
+          <div style="flex:1;height:1px;background:var(--border)"></div>
+          <span style="font-size:11px;color:var(--muted)">or</span>
+          <div style="flex:1;height:1px;background:var(--border)"></div>
+        </div>
+        <button class="btn" style="background:#fff;color:#1f2937;display:flex;align-items:center;justify-content:center;gap:8px" onclick="playerGoogleSignIn()"><span style="font-weight:800;color:#4285F4">G</span> Sign in with Google <span style="font-size:10px;color:#8a93a0;font-weight:600">(beta)</span></button>
+        <div id="gLoginErr" class="error"></div>
       </div>
       <div id="signupForm" style="display:none">
         <input type="text" id="signupName" placeholder="Choose a display name" autocomplete="off">
@@ -323,6 +330,15 @@ body.theme-light .match-inputs input { background:#eef2f6; }
         <button class="btn" id="signupBtn" onclick="doSignup()">Join the Game</button>
         <span class="toggle" onclick="toggleSignup()">Already have an account? Log in</span>
         <div id="signupError" class="error"></div>
+      </div>
+      <div id="claimForm" style="display:none">
+        <div style="font-size:13px;color:var(--fg);margin-bottom:4px;font-weight:700">Link your Google account</div>
+        <div style="font-size:12px;color:var(--muted);margin-bottom:12px">Enter your existing name and current PIN once to confirm it is you. After this you just tap Sign in with Google.</div>
+        <input type="text" id="claimName" placeholder="Your existing name" autocomplete="off">
+        <input type="password" id="claimPin" placeholder="Your current 4-digit PIN" maxlength="4" inputmode="numeric">
+        <button class="btn" onclick="doClaim()">Link my account</button>
+        <span class="toggle" onclick="cancelClaim()">Cancel</span>
+        <div id="claimError" class="error"></div>
       </div>
       <!-- Features teaser -->
       <div style="margin-top:18px;display:flex;gap:8px;justify-content:center;flex-wrap:wrap">
@@ -1089,6 +1105,63 @@ function logout() {
     });
   }
 })();
+
+// ===== PLAYER GOOGLE LOGIN (migration, gated for testing) =====
+var GOOGLE_LOGIN_TEST_NAMES = ['Tg']; // empty array = open to everyone
+var _pendingGoogleUid = null;
+function enterAsPlayer(name){
+  currentPlayer = name;
+  localStorage.setItem('lp_player', name);
+  document.getElementById('claimForm').style.display='none';
+  document.getElementById('loginForm').style.display='';
+  document.getElementById('loginScreen').style.display = 'none';
+  document.getElementById('app').style.display = '';
+  document.getElementById('chatFab').style.display = '';
+  render();
+}
+function playerGoogleSignIn(){
+  var er=document.getElementById('gLoginErr'); if(er) er.textContent='';
+  var provider=new firebase.auth.GoogleAuthProvider();
+  auth.signInWithPopup(provider).then(function(res){
+    var uid=res.user.uid;
+    db.ref('pl2627/players').once('value', function(snap){
+      var players=snap.val()||{}; var found=null;
+      Object.keys(players).forEach(function(n){ if(players[n] && players[n].uid===uid) found=n; });
+      if(found){ enterAsPlayer(found); return; }
+      _pendingGoogleUid=uid;
+      document.getElementById('loginForm').style.display='none';
+      var sf=document.getElementById('signupForm'); if(sf) sf.style.display='none';
+      document.getElementById('claimForm').style.display='';
+      var ce=document.getElementById('claimError'); if(ce) ce.textContent='';
+    });
+  }).catch(function(e){ if(er) er.textContent=(e&&e.message)?e.message:'Sign in failed'; });
+}
+function doClaim(){
+  var err=document.getElementById('claimError'); err.textContent='';
+  var name=document.getElementById('claimName').value.trim();
+  var pin=document.getElementById('claimPin').value.trim();
+  if(!_pendingGoogleUid){ err.textContent='Please tap Sign in with Google first'; return; }
+  if(!name||!pin){ err.textContent='Enter your name and PIN'; return; }
+  if(GOOGLE_LOGIN_TEST_NAMES.length && GOOGLE_LOGIN_TEST_NAMES.indexOf(name)===-1){
+    err.textContent='Google sign in is still in testing. Please log in with your PIN for now.'; return;
+  }
+  db.ref('pl2627/players/'+name).once('value', function(snap){
+    var p=snap.val();
+    if(!p){ err.textContent='Name not found. Check your spelling.'; return; }
+    if(p.uid && p.uid!==_pendingGoogleUid){ err.textContent='This name is already linked to another Google account.'; return; }
+    if(p.pin!==pin){ err.textContent='Wrong PIN'; return; }
+    db.ref('pl2627/players/'+name+'/uid').set(_pendingGoogleUid, function(){
+      _pendingGoogleUid=null;
+      enterAsPlayer(name);
+    });
+  });
+}
+function cancelClaim(){
+  _pendingGoogleUid=null;
+  document.getElementById('claimForm').style.display='none';
+  document.getElementById('loginForm').style.display='';
+  try{ auth.signOut(); }catch(e){}
+}
 
 // ===== ADMIN AUTH (Stage 6 security) =====
 function adminAuthBanner(){
