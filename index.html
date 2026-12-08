@@ -1882,6 +1882,99 @@ function brkEconomyCard(){
   var e=BARRACKS.economy;
   return '<div class="card"><div style="font-weight:700;margin-bottom:8px">&#9881;&#65039; How chips work</div><div style="font-size:13px;color:var(--muted);line-height:1.8">You get <b style="color:#cdd">'+e.starter+'</b> to start, plus <b style="color:#cdd">'+e.weeklyDrop+'</b> each week, <b style="color:#cdd">+'+e.login+'</b> a day for logging in and <b style="color:#cdd">+'+e.predict+'</b> per match you predict.<br>Stake '+BARRACKS.stake.min+' to '+BARRACKS.stake.max+' chips on a pick, up to 25% of your balance. Win by result or exact score.<br>Duel anyone '+BARRACKS.duel.min+' to '+BARRACKS.duel.max+' chips, head to head over a matchweek.<br>Chips are for play only, never bought. Top the Tour table to win real BerryCoins.</div></div>';
 }
+function brkRollOfHonour(){
+  var ct=currentTour();
+  var curIdx=0; BARRACKS.tours.forEach(function(x,i){ if(x.n===ct.n) curIdx=i; });
+  var medals=['&#129351;','&#129352;','&#129353;'];
+  var h='<div style="font-size:13px;color:var(--muted);margin-bottom:14px">Champions of every Operation. Win your tour, earn your place.</div>';
+  BARRACKS.tours.forEach(function(t,idx){
+    var paid=state.tourPayouts && state.tourPayouts[t.n];
+    h+='<div class="card">';
+    var tag,tc,tb;
+    if(paid){ tag='Complete'; tc='#2fd39b'; tb='rgba(47,211,155,.14)'; }
+    else if(idx===curIdx){ tag='In progress'; tc='#f2b01e'; tb='rgba(242,176,30,.14)'; }
+    else if(idx<curIdx){ tag='Ended'; tc='var(--muted)'; tb='rgba(138,151,166,.12)'; }
+    else { tag='Upcoming'; tc='var(--muted)'; tb='rgba(138,151,166,.12)'; }
+    h+='<div style="display:flex;align-items:center;justify-content:space-between"><div style="font-family:\'Barlow Condensed\',sans-serif;font-weight:800;font-size:21px">'+t.name+'</div>';
+    h+='<span style="font-size:10px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;padding:4px 9px;border-radius:20px;color:'+tc+';background:'+tb+';border:1px solid var(--border)">'+tag+'</span></div>';
+    h+='<div style="font-size:11px;color:var(--muted);margin:3px 0 10px">Tour '+t.n+' &middot; Matchweeks '+t.from+' to '+t.to+'</div>';
+    if(paid){
+      var ws=paid.winners||[];
+      if(!ws.length) h+='<div style="font-size:12px;color:var(--muted)">No qualifiers this tour.</div>';
+      ws.forEach(function(w,i){
+        var gold=(i===0);
+        h+='<div style="display:flex;align-items:center;gap:12px;background:var(--card2,#0c141b);border:1px solid '+(gold?'rgba(242,176,30,.4)':'var(--border)')+';border-radius:11px;padding:10px 12px;margin-bottom:8px">';
+        h+='<div style="font-size:22px;width:30px;text-align:center;flex-shrink:0">'+(medals[i]||'&#127942;')+'</div>';
+        h+='<div style="flex:1"><div style="font-weight:700;font-size:15px">'+w.name+'</div>'+(typeof w.net==='number'?('<div style="font-size:11px;color:var(--muted)">net +'+w.net+' chips</div>'):'')+'</div>';
+        h+='<div style="text-align:right;flex-shrink:0"><div style="font-weight:800;font-size:15px;color:#f2b01e">+'+w.prize+'</div><div style="font-size:10px;color:var(--muted)">BerryCoins</div></div>';
+        h+='</div>';
+      });
+    } else if(idx===curIdx){
+      h+='<div style="font-size:12px;color:var(--muted)">Live now. Climb the chips table, top 3 crowned when <b style="color:#2fd39b">MW'+t.to+'</b> is resulted.</div>';
+    } else if(idx<curIdx){
+      h+='<div style="font-size:12px;color:var(--muted)">&#9203; Ended, winners not recorded.</div>';
+    } else {
+      h+='<div style="font-size:12px;color:var(--muted)">&#128274; Opens after the previous Operation ends.</div>';
+    }
+    h+='</div>';
+  });
+  return h;
+}
+function toggleCoinAdmin(){ window.coinAdminOpen=!window.coinAdminOpen; render(); }
+function brkCoinAdminPanel(){
+  var names=Object.keys(state.players||{}).sort();
+  var h='<div style="border-top:1px solid var(--border);margin-top:12px;padding-top:12px">';
+  h+='<div style="font-size:13px;font-weight:700;color:#f2b01e;margin-bottom:8px">&#128176; Grant or deduct BerryCoins</div>';
+  h+='<input list="coinPlayers" id="coinAdjName" placeholder="Player name" autocomplete="off" style="width:100%;padding:9px 11px;border-radius:8px;border:1px solid var(--border);background:var(--input-bg,#0c141b);color:var(--fg);font-size:13px;margin-bottom:8px">';
+  h+='<datalist id="coinPlayers">'+names.map(function(n){ return '<option value="'+n.replace(/"/g,'&quot;')+'">'; }).join('')+'</datalist>';
+  h+='<input id="coinAdjAmt" type="number" placeholder="Amount (use minus to deduct)" style="width:100%;padding:9px 11px;border-radius:8px;border:1px solid var(--border);background:var(--input-bg,#0c141b);color:var(--fg);font-size:13px;margin-bottom:8px">';
+  h+='<input id="coinAdjReason" placeholder="Reason (optional)" autocomplete="off" style="width:100%;padding:9px 11px;border-radius:8px;border:1px solid var(--border);background:var(--input-bg,#0c141b);color:var(--fg);font-size:13px;margin-bottom:8px">';
+  h+='<button onclick="adminAdjustCoins()" style="width:100%;background:#1d9e75;color:#fff;border:none;border-radius:9px;padding:10px;font-size:13px;font-weight:700;cursor:pointer">Apply adjustment</button>';
+  var rows=Object.keys(state.players||{}).map(function(n){ return { name:n, coins:getBerryCoins(n), aw:getCoinAwards(n) }; });
+  rows.sort(function(a,b){ return b.coins-a.coins; });
+  h+='<div style="font-size:12px;color:var(--muted);margin:14px 0 6px">All balances ('+rows.length+')</div>';
+  h+='<div style="max-height:320px;overflow:auto;border:1px solid var(--border);border-radius:10px">';
+  rows.forEach(function(r){
+    h+='<div style="display:flex;align-items:center;justify-content:space-between;padding:8px 12px;border-bottom:1px solid var(--border);font-size:13px"><span>'+r.name+'</span><span style="font-weight:700">'+r.coins+'<span style="color:var(--muted);font-weight:400;font-size:11px"> coins</span>'+(r.aw?(' <span style="color:#f2b01e;font-size:11px">('+r.aw+' awarded)</span>'):'')+'</span></div>';
+  });
+  h+='</div></div>';
+  return h;
+}
+function adminAdjustCoins(){
+  if(currentPlayer!==ADMIN) return;
+  if(!requireAdminAuth()) return;
+  var name=(document.getElementById('coinAdjName').value||'').trim();
+  var amt=parseInt(document.getElementById('coinAdjAmt').value,10);
+  var reason=(document.getElementById('coinAdjReason').value||'').trim();
+  if(!name || !state.players || !state.players[name]){ alert('No player called "'+name+'"'); return; }
+  if(!amt || isNaN(amt)){ alert('Enter an amount. Use a minus sign to deduct.'); return; }
+  if(!confirm((amt>0?'Grant ':'Deduct ')+Math.abs(amt)+' BerryCoins '+(amt>0?'to ':'from ')+name+'?'+(reason?('\nReason: '+reason):''))) return;
+  var cur=(state.coinAwards && state.coinAwards[name] && state.coinAwards[name].total)||0;
+  db.ref('pl2627/coinAwards/'+name).update({ total: cur+amt, updated: Date.now() }, function(err){
+    if(err){ alert('Could not save (make sure you are signed in as admin): '+err.message); return; }
+    db.ref('pl2627/coinAwards/'+name+'/log').push({ delta:amt, reason:reason, by:currentPlayer, ts:Date.now() });
+    alert(name+' adjusted by '+amt+'. New award total '+(cur+amt)+'.');
+    render();
+  });
+}
+function awardTourI(){
+  if(currentPlayer!==ADMIN) return;
+  if(!requireAdminAuth()) return;
+  if(state.tourPayouts && state.tourPayouts.I){ alert('Tour I is already recorded.'); return; }
+  var winners=[{name:'Aleshi',prize:150,net:185},{name:'Tg',prize:100,net:145},{name:'Angel ogbunonye',prize:75,net:62}];
+  if(!confirm('Record Operation First Strike (Tour I) and credit coins?\n\n1. Aleshi +150\n2. Tg +100\n3. Angel ogbunonye +75')) return;
+  winners.forEach(function(w){
+    var cur=(state.coinAwards && state.coinAwards[w.name] && state.coinAwards[w.name].total)||0;
+    db.ref('pl2627/coinAwards/'+w.name).update({ total: cur+w.prize, updated: Date.now() });
+    db.ref('pl2627/coinAwards/'+w.name+'/log').push({ delta:w.prize, reason:'Tour I - Operation First Strike', by:currentPlayer, ts:Date.now() });
+  });
+  db.ref('pl2627/tourPayouts/I').set({ tour:'I', name:'Operation First Strike', paidBy:currentPlayer, paidAt:Date.now(), winners:winners }, function(err){
+    if(err){ alert('Could not record Tour I: '+err.message); return; }
+    alert('Tour I recorded and coins credited. Check the Roll of Honour.');
+    render();
+  });
+}
+
 function brkAdminControls(){
   var ct=currentTour(); var h='';
   h+='<div class="card" style="border-color:rgba(242,176,30,.4)">';
@@ -1896,6 +1989,9 @@ function brkAdminControls(){
     h+='<button onclick="'+(can?'payoutTour()':'')+'" style="width:100%;background:'+(can?'linear-gradient(135deg,#f2b01e,#c98f10)':'#223')+';color:'+(can?'#2a1d04':'#889')+';border:none;border-radius:9px;padding:11px;font-size:13px;font-weight:800;cursor:'+(can?'pointer':'not-allowed')+'">&#127942; Close Tour and pay out '+BARRACKS.prizes[0]+' / '+BARRACKS.prizes[1]+' / '+BARRACKS.prizes[2]+'</button>';
   }
   h+='<button onclick="adminSettleNow()" style="width:100%;background:#1d9e75;color:#fff;border:none;border-radius:9px;padding:10px;font-size:12px;font-weight:700;cursor:pointer;margin-top:10px">&#9881;&#65039; Settle all stakes and duels now</button>';
+  h+='<button onclick="toggleCoinAdmin()" style="width:100%;background:#1a1407;border:1px solid #f2b01e;color:#ffd98a;border-radius:9px;padding:10px;font-size:12px;font-weight:700;cursor:pointer;margin-top:10px">&#128176; Berry Coin management</button>';
+  if(window.coinAdminOpen) h+=brkCoinAdminPanel();
+  if(!(state.tourPayouts && state.tourPayouts.I)) h+='<button onclick="awardTourI()" style="width:100%;background:#0e1a14;border:1px solid #2fd39b;color:#8ff0cf;border-radius:9px;padding:10px;font-size:12px;font-weight:700;cursor:pointer;margin-top:8px">&#127941; Record Tour I winners (one-off)</button>';
   h+='<div style="border-top:1px solid var(--border);margin-top:12px;padding-top:12px">';
   h+='<div style="font-size:12px;color:var(--muted);margin-bottom:8px">Launch status: Barracks is <b style="color:'+(BARRACKS.live?'#2fd39b':'#f2b01e')+'">'+(BARRACKS.live?'LIVE for everyone':'gated to admin + testers')+'</b></div>';
   h+='<button onclick="forceReloginAll()" style="width:100%;background:#15202f;border:1px solid #4285F4;color:#8ab4f8;border-radius:9px;padding:10px;font-size:12px;font-weight:700;cursor:pointer;margin-bottom:8px">&#128274; Force everyone to re-login (Google rollout)</button>';
@@ -1933,7 +2029,7 @@ function payoutTour(){
 function setBarracksSub(sub){ window.barracksSub=sub; render(); }
 function brkSubNav(){
   var sub=window.barracksSub||'hub';
-  var tabs=[['hub','&#127894;&#65039; HQ'],['duels','&#9876;&#65039; Duels'],['table','&#127942; Chips table']];
+  var tabs=[['hub','&#127894;&#65039; HQ'],['duels','&#9876;&#65039; Duels'],['table','&#127942; Chips table'],['honour','&#127941; Honour']];
   var h='<div style="display:flex;gap:6px;margin-bottom:14px">';
   tabs.forEach(function(t){ var on=(sub===t[0]); h+='<span onclick="setBarracksSub(\''+t[0]+'\')" style="flex:1;text-align:center;padding:10px 6px;border-radius:10px;font-size:13px;font-weight:700;cursor:pointer;background:'+(on?'linear-gradient(135deg,#2fd39b,#1d9e75)':'var(--card2,#0c141b)')+';color:'+(on?'#06231a':'#cdd')+';border:1px solid '+(on?'transparent':'var(--border)')+'">'+t[1]+'</span>'; });
   h+='</div>';
@@ -2014,6 +2110,8 @@ function brkHub(){
     h+=brkTourTableCard();
   } else if(sub==='duels'){
     h+=brkDuelPanel();
+  } else if(sub==='honour'){
+    h+=brkRollOfHonour();
   } else {
     h+=brkStatRow();
     h+=brkRankStrip();
