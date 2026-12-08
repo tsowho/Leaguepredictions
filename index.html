@@ -2152,6 +2152,63 @@ function renderBarracks() {
   return brkAccess() ? brkHub() : brkComingSoon();
 }
 
+function setRewardsSub(s){ window.rewardsSub=s; render(); }
+function rewardsSubNav(){
+  var sub=window.rewardsSub||'redeem';
+  var tabs=[['redeem','&#127873; Redeem'],['history','&#128220; Wallet history']];
+  var h='<div style="display:flex;gap:6px;margin-bottom:14px">';
+  tabs.forEach(function(t){ var on=(sub===t[0]); h+='<span onclick="setRewardsSub(\''+t[0]+'\')" style="flex:1;text-align:center;padding:10px 6px;border-radius:10px;font-size:13px;font-weight:700;cursor:pointer;background:'+(on?'linear-gradient(135deg,#2fd39b,#1d9e75)':'var(--card2,#0c141b)')+';color:'+(on?'#06231a':'#cdd')+';border:1px solid '+(on?'transparent':'var(--border)')+'">'+t[1]+'</span>'; });
+  h+='</div>'; return h;
+}
+function brkWalletHistory(){
+  var p=currentPlayer;
+  var lb=getLeaderboard(); var me=lb.find(function(x){return x.name===p;});
+  var base=me?me.total:0;
+  var bonus=getStreakBonus(p);
+  var loginB=0;
+  if(dailyClaimData) loginB=dailyClaimData.totalLoginCoins||0;
+  else if(state.loginStreaks && state.loginStreaks[p]) loginB=state.loginStreaks[p].totalLoginCoins||0;
+  var awards=getCoinAwards(p);
+  var spent=getApprovedSpent(p);
+  var total=base+bonus+loginB-spent+awards;
+  function row(label,val,color){ return '<div style="display:flex;justify-content:space-between;align-items:center;padding:10px 0;border-bottom:1px solid var(--border)"><span style="font-size:13px;color:#cdd">'+label+'</span><span style="font-weight:700;font-size:14px;color:'+(color||'#fff')+'">'+(val>=0?'+':'')+val+'</span></div>'; }
+  var h='<div class="card">';
+  h+='<div style="font-weight:800;font-size:15px;margin-bottom:6px">&#128176; How your BerryCoins add up</div>';
+  h+=row('&#127919; Prediction points',base);
+  if(bonus) h+=row('&#128293; Streak bonus',bonus);
+  h+=row('&#128197; Daily login rewards',loginB);
+  h+=row('&#127942; Tour &amp; admin awards',awards,'#f2b01e');
+  if(spent) h+=row('&#127873; Redeemed',-spent,'#e2706e');
+  h+='<div style="display:flex;justify-content:space-between;align-items:center;padding:12px 0 2px"><span style="font-weight:800;font-size:15px">Balance</span><span style="font-weight:900;font-size:18px;color:#2fd39b">&#127827; '+total+'</span></div>';
+  h+='</div>';
+  var aw=state.coinAwards && state.coinAwards[p] && state.coinAwards[p].log;
+  if(aw){
+    var items=Object.keys(aw).map(function(k){return aw[k];}).sort(function(a,b){return (b.ts||0)-(a.ts||0);});
+    if(items.length){
+      h+='<div class="card"><h3>&#127942; Awards &amp; bonuses</h3>';
+      items.forEach(function(it){
+        var when=it.ts?new Date(it.ts).toLocaleDateString('en-GB',{day:'numeric',month:'short'}):'';
+        h+='<div style="display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid var(--border)"><div><div style="font-size:13px">'+(it.reason||'Award')+'</div><div style="font-size:11px;color:var(--muted)">'+when+'</div></div><span style="font-weight:700;color:'+((it.delta||0)>=0?'#2fd39b':'#e2706e')+'">'+((it.delta||0)>=0?'+':'')+(it.delta||0)+'</span></div>';
+      });
+      h+='</div>';
+    }
+  }
+  var myReds=getMyRedemptions(p);
+  if(myReds.length){
+    h+='<div class="card"><h3>&#128220; Redeem history</h3>';
+    myReds.forEach(function(x){
+      var map={pending:['#e6a817','Pending'],approved:['#378ADD','Pending crediting'],fulfilled:['#1d9e75','Credited'],rejected:['#e24b4a','Rejected']};
+      var m=map[x.status]||map.pending;
+      var when=x.ts?new Date(x.ts).toLocaleDateString('en-GB',{day:'numeric',month:'short'}):'';
+      h+='<div style="display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid var(--border)"><div><div style="font-size:13px">'+x.reward+'</div><div style="font-size:11px;color:var(--muted)">'+(x.cost||0).toLocaleString()+' &#127827; &middot; '+when+'</div></div><span style="background:'+m[0]+'22;color:'+m[0]+';font-size:11px;font-weight:600;padding:3px 10px;border-radius:6px">'+m[1]+'</span></div>';
+    });
+    h+='</div>';
+  } else {
+    h+='<div style="font-size:12px;color:var(--muted);text-align:center;padding:10px">No redemptions yet.</div>';
+  }
+  return h;
+}
+
 function renderRewards() {
   var h = '';
   h += '<div class="header"><h2>&#127873; Rewards</h2><span class="user-info" onclick="logout()">Log out</span></div>';
@@ -2166,6 +2223,9 @@ function renderRewards() {
   h += '<div class="wallet-amount"><span class="icon">&#127827;</span><span class="num">' + myCoins + '</span><span class="label">BerryCoins</span></div>';
   h += '</div>';
   syncBerryCoins();
+
+  h += rewardsSubNav();
+  if((window.rewardsSub||'redeem')==='history'){ h += brkWalletHistory(); return h; }
 
   var pendMine = hasPendingRedemption(currentPlayer);
   h += '<div style="background:rgba(29,158,117,0.08);border:1px solid rgba(29,158,117,0.2);border-radius:10px;padding:14px;margin-bottom:14px">';
