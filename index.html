@@ -1112,7 +1112,7 @@ function stampAuthEpoch(){ try{ db.ref('pl2627/config/authEpoch').once('value',f
 })();
 
 // ===== PLAYER GOOGLE LOGIN (migration, gated for testing) =====
-var GOOGLE_LOGIN_TEST_NAMES = ['Tg']; // empty array = open to everyone
+var GOOGLE_LOGIN_TEST_NAMES = []; // empty array = open to everyone
 var _pendingGoogleUid = null;
 function enterAsPlayer(name){
   currentPlayer = name;
