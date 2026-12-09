@@ -1157,6 +1157,7 @@ function doClaim(){
     if(p.pin!==pin){ err.textContent='Wrong PIN'; return; }
     db.ref('pl2627/players/'+name+'/uid').set(_pendingGoogleUid, function(werr){
       if(werr){ err.textContent='Could not save link (check database rules): '+werr.message; return; }
+      db.ref('pl2627/players/'+name+'/linkedAt').set(Date.now());
       _pendingGoogleUid=null;
       enterAsPlayer(name);
     });
@@ -1192,7 +1193,7 @@ function linkGoogleInApp(){
       Object.keys(players).forEach(function(n){ if(n!==currentPlayer && players[n] && players[n].uid===uid) clash=n; });
       var e=document.getElementById('linkGErr');
       if(clash){ if(e) e.textContent='This Google account is already linked to '+clash+'.'; return; }
-      db.ref('pl2627/players/'+currentPlayer+'/uid').set(uid, function(werr){ if(werr){ if(e) e.textContent='Could not save link (check database rules): '+werr.message; return; } render(); });
+      db.ref('pl2627/players/'+currentPlayer+'/uid').set(uid, function(werr){ if(werr){ if(e) e.textContent='Could not save link (check database rules): '+werr.message; return; } db.ref('pl2627/players/'+currentPlayer+'/linkedAt').set(Date.now()); render(); });
     });
   }).catch(function(err){ var e=document.getElementById('linkGErr'); if(e) e.textContent=(err&&err.message)?err.message:'Sign in failed'; });
 }
@@ -1975,6 +1976,30 @@ function awardTourI(){
   });
 }
 
+function linkBonusStats(){
+  var CAP=50; var linked=[];
+  Object.keys(state.players||{}).forEach(function(n){ var p=state.players[n]; if(p && p.uid) linked.push({name:n, at:(typeof p.linkedAt==='number')?p.linkedAt:0}); });
+  linked.sort(function(a,b){ return a.at-b.at; });
+  var first=linked.slice(0,CAP);
+  var paid=0, pending=[];
+  first.forEach(function(x){ var ca=state.coinAwards && state.coinAwards[x.name]; if(ca && ca.linkBonus) paid++; else pending.push(x.name); });
+  return { cap:CAP, linkedCount:linked.length, paid:paid, pending:pending };
+}
+function payLinkBonus(){
+  if(currentPlayer!==ADMIN) return;
+  if(!requireAdminAuth()) return;
+  var BONUS=50; var s=linkBonusStats();
+  if(!s.pending.length){ alert('No new link bonuses to pay.'+(s.linkedCount>=s.cap?(' Cap of '+s.cap+' reached ('+s.paid+' paid).'):(' '+s.linkedCount+' linked, '+s.paid+' paid.'))); return; }
+  if(!confirm('Pay '+BONUS+' BerryCoins each to '+s.pending.length+' newly linked player'+(s.pending.length===1?'':'s')+'?\n\n'+s.pending.join(', '))) return;
+  s.pending.forEach(function(name){
+    var cur=(state.coinAwards && state.coinAwards[name] && state.coinAwards[name].total)||0;
+    db.ref('pl2627/coinAwards/'+name).update({ total: cur+BONUS, updated: Date.now(), linkBonus: true });
+    db.ref('pl2627/coinAwards/'+name+'/log').push({ delta:BONUS, reason:'Google link bonus (first 50)', by:currentPlayer, ts:Date.now() });
+  });
+  alert('Paid '+BONUS+' to '+s.pending.length+' player'+(s.pending.length===1?'':'s')+'.');
+  render();
+}
+
 function brkAdminControls(){
   var ct=currentTour(); var h='';
   h+='<div class="card" style="border-color:rgba(242,176,30,.4)">';
@@ -1990,6 +2015,8 @@ function brkAdminControls(){
   }
   h+='<button onclick="adminSettleNow()" style="width:100%;background:#1d9e75;color:#fff;border:none;border-radius:9px;padding:10px;font-size:12px;font-weight:700;cursor:pointer;margin-top:10px">&#9881;&#65039; Settle all stakes and duels now</button>';
   h+='<button onclick="toggleCoinAdmin()" style="width:100%;background:#1a1407;border:1px solid #f2b01e;color:#ffd98a;border-radius:9px;padding:10px;font-size:12px;font-weight:700;cursor:pointer;margin-top:10px">&#128176; Berry Coin management</button>';
+  var _lb=linkBonusStats();
+  h+='<button onclick="payLinkBonus()" style="width:100%;background:#0e1a14;border:1px solid #2fd39b;color:#8ff0cf;border-radius:9px;padding:10px;font-size:12px;font-weight:700;cursor:pointer;margin-top:8px">&#127873; Pay Google link bonus &middot; 50 coins ('+_lb.pending.length+' pending &middot; '+_lb.paid+'/'+_lb.cap+' paid)</button>';
   if(window.coinAdminOpen) h+=brkCoinAdminPanel();
   if(!(state.tourPayouts && state.tourPayouts.I)) h+='<button onclick="awardTourI()" style="width:100%;background:#0e1a14;border:1px solid #2fd39b;color:#8ff0cf;border-radius:9px;padding:10px;font-size:12px;font-weight:700;cursor:pointer;margin-top:8px">&#127941; Record Tour I winners (one-off)</button>';
   h+='<div style="border-top:1px solid var(--border);margin-top:12px;padding-top:12px">';
