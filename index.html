@@ -2434,7 +2434,7 @@ function renderLeaderboard() {
     h += '<tr' + (isMe ? ' class="me"' : '') + '>';
     h += '<td><div class="pcell"><span class="posn' + (i === 0 ? ' g' : '') + '">' + (i + 1) + '</span>';
     h += '<span class="crest' + (isMe ? ' me' : '') + '">' + (p.name[0] || '?').toUpperCase() + '</span>';
-    h += '<div><div class="pname">' + p.name + '</div><div class="prank" style="color:' + rk.color + '">' + rankBadge(p.name) + rk.name + '</div></div></div></td>';
+    h += '<div><div class="pname">' + p.name + googleLinkedBadge(p.name) + '</div><div class="prank" style="color:' + rk.color + '">' + rankBadge(p.name) + rk.name + '</div></div></div></td>';
     h += '<td class="c hide-sm">' + p.predicted + '</td>';
     h += '<td class="c hide-sm">' + p.exact + '</td>';
     h += '<td class="c hide-sm">' + acc + '%</td>';
