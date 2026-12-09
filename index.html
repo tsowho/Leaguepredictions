@@ -2610,7 +2610,7 @@ function renderPlayers() {
     var isNew = isAdmin && t && t >= newThreshold;
     h += '<div style="display:flex;align-items:center;gap:10px;padding:9px 0;border-bottom:1px solid var(--border)">';
     h += '<span style="width:38px;font-size:12px;color:var(--muted);font-weight:600">#' + (i+1) + '</span>';
-    h += '<span style="flex:1;font-size:14px;' + (isMe ? 'color:var(--accent);font-weight:600' : '') + '">' + p + founderStar(p) + reinforcementBadge(p) + (isMe ? ' (you)' : '') + '</span>';
+    h += '<span style="flex:1;font-size:14px;' + (isMe ? 'color:var(--accent);font-weight:600' : '') + '">' + p + founderStar(p) + reinforcementBadge(p) + googleLinkedBadge(p) + (isMe ? ' (you)' : '') + '</span>';
     if(isNew) h += '<span style="font-size:10px;font-weight:700;color:#05100b;background:var(--accent);padding:2px 8px;border-radius:20px">NEW</span>';
     h += '<span style="font-size:12px;color:var(--muted);min-width:52px;text-align:right">' + joinDateStr(t) + '</span>';
     if(isAdmin && p !== ADMIN) {
