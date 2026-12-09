@@ -2550,6 +2550,7 @@ function bulkRemoveInactive() {
   alert('Removed ' + names.length + ' inactive player' + (names.length!==1?'s':'') + '.');
 }
 function googleLinkedBadge(name){
+  if(currentPlayer!==ADMIN) return '';
   var p=state.players && state.players[name];
   if(p && p.uid) return ' <span title="Google linked" style="display:inline-block;font-size:10px;font-weight:800;color:#4285F4;background:#fff;border-radius:3px;padding:0 3px;line-height:15px;vertical-align:middle">G</span>';
   return '';
