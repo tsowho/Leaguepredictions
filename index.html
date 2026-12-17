@@ -2031,6 +2031,8 @@ function brkAdminControls(){
   if(window.coinAdminOpen) h+=brkCoinAdminPanel();
   if(!(state.tourPayouts && state.tourPayouts.I)) h+='<button onclick="awardTourI()" style="width:100%;background:#0e1a14;border:1px solid #2fd39b;color:#8ff0cf;border-radius:9px;padding:10px;font-size:12px;font-weight:700;cursor:pointer;margin-top:8px">&#127941; Record Tour I winners (one-off)</button>';
   h+='<div style="border-top:1px solid var(--border);margin-top:12px;padding-top:12px">';
+  h+='<button onclick="toggleEnlist()" style="width:100%;background:#0c141b;border:1px solid #4285F4;color:#8ab4f8;border-radius:9px;padding:10px;font-size:12px;font-weight:700;cursor:pointer;margin-bottom:8px">&#128100; Enlist a soldier (manual intake)</button>';
+  if(window.enlistOpen) h+=brkEnlistPanel();
   h+='<div style="font-size:12px;color:var(--muted);margin-bottom:8px">Launch status: Barracks is <b style="color:'+(BARRACKS.live?'#2fd39b':'#f2b01e')+'">'+(BARRACKS.live?'LIVE for everyone':'gated to admin + testers')+'</b></div>';
   h+='<button onclick="forceReloginAll()" style="width:100%;background:#15202f;border:1px solid #4285F4;color:#8ab4f8;border-radius:9px;padding:10px;font-size:12px;font-weight:700;cursor:pointer;margin-bottom:8px">&#128274; Force everyone to re-login (Google rollout)</button>';
   h+='<button onclick="resetBarracks()" style="width:100%;background:#2a1414;border:1px solid #e24b4a;color:#ff9a98;border-radius:9px;padding:10px;font-size:12px;font-weight:700;cursor:pointer">&#9851;&#65039; Clean reset for launch (wipe test chips, stakes, duels, payouts)</button>';
@@ -2045,6 +2047,48 @@ function resetBarracks(){
   if(!confirm('Final check. Every player goes back to a fresh '+BARRACKS.economy.starter+' chips on next login. Proceed?')) return;
   ['chips','stakes','duels','coinAwards','tourPayouts'].forEach(function(n){ db.ref('pl2627/'+n).remove(); });
   alert('Barracks reset. Everyone starts fresh on next login.');
+}
+function toggleEnlist(){ window.enlistOpen=!window.enlistOpen; render(); }
+function brkEnlistPanel(){
+  var h='<div style="margin-top:4px;margin-bottom:10px;background:#0c141b;border:1px solid #4285F4;border-radius:10px;padding:12px">';
+  h+='<div style="font-size:12px;color:#8ab4f8;font-weight:700;margin-bottom:4px">&#128100; Enlist a soldier</div>';
+  h+='<div style="font-size:11px;color:var(--muted);margin-bottom:8px">Create an account for someone who emailed to join. Signup gate stays closed to the public.</div>';
+  h+='<input id="enlistName" placeholder="Callsign" style="width:100%;box-sizing:border-box;background:#0a0f16;border:1px solid var(--border);color:#fff;border-radius:8px;padding:9px;font-size:13px;margin-bottom:6px">';
+  h+='<input id="enlistPin" placeholder="PIN (blank = auto-generate)" inputmode="numeric" style="width:100%;box-sizing:border-box;background:#0a0f16;border:1px solid var(--border);color:#fff;border-radius:8px;padding:9px;font-size:13px;margin-bottom:8px">';
+  h+='<button onclick="adminEnlist()" style="width:100%;background:#15202f;border:1px solid #4285F4;color:#8ab4f8;border-radius:9px;padding:10px;font-size:12px;font-weight:700;cursor:pointer">Create account</button>';
+  h+='<div id="enlistResult" style="margin-top:10px"></div>';
+  h+='</div>';
+  return h;
+}
+function adminEnlist(){
+  if(currentPlayer!==ADMIN) return;
+  if(!requireAdminAuth()) return;
+  var out=document.getElementById('enlistResult');
+  var name=document.getElementById('enlistName').value.trim();
+  var pin=document.getElementById('enlistPin').value.trim();
+  if(!name){ out.innerHTML='<span style="color:#e2706e;font-size:12px">Enter a callsign.</span>'; return; }
+  if(name.length<2||name.length>15){ out.innerHTML='<span style="color:#e2706e;font-size:12px">Callsign must be 2 to 15 characters.</span>'; return; }
+  if(name.indexOf('/')>-1||name.indexOf('.')>-1||name.indexOf('#')>-1||name.indexOf('$')>-1||name.indexOf('[')>-1||name.indexOf(']')>-1){ out.innerHTML='<span style="color:#e2706e;font-size:12px">Callsign cannot contain . # $ [ ] or /</span>'; return; }
+  if(!pin){ pin=String(Math.floor(1000+Math.random()*9000)); }
+  if(!/^\d{4}$/.test(pin)){ out.innerHTML='<span style="color:#e2706e;font-size:12px">PIN must be 4 digits.</span>'; return; }
+  db.ref('pl2627/players/'+name).once('value',function(snap){
+    if(snap.val()){ out.innerHTML='<span style="color:#e2706e;font-size:12px">That callsign is already taken.</span>'; return; }
+    db.ref('pl2627/players/'+name).set({ pin:pin, joinedAt:Date.now() },function(werr){
+      if(werr){ out.innerHTML='<span style="color:#e2706e;font-size:12px">Could not create: '+werr.message+'</span>'; return; }
+      var msg='Welcome to Berry Predictions, soldier \ud83e\udee1\nYour callsign: '+name+'\nYour PIN: '+pin+'\n\nHow to get in:\n1. Open tsowho.github.io/Leaguepredictions in Chrome or Safari (not inside Telegram).\n2. Tap Log in, then enter your callsign and PIN.\n3. Tap Secure your account and link Google so you never need the PIN again.\n\nSee you on the leaderboard.';
+      window._enlistMsg=msg;
+      var safe=msg.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/\n/g,'<br>');
+      out.innerHTML='<div style="background:#0a0f16;border:1px solid #2fd39b;border-radius:8px;padding:10px;font-size:12px;color:#d6e4d6;line-height:1.5">'+safe+'</div>'
+        +'<button onclick="copyEnlistMsg()" style="width:100%;background:#0e1a14;border:1px solid #2fd39b;color:#8ff0cf;border-radius:8px;padding:9px;font-size:12px;font-weight:700;cursor:pointer;margin-top:8px">&#128203; Copy message to send</button>';
+      document.getElementById('enlistName').value='';
+      document.getElementById('enlistPin').value='';
+    });
+  });
+}
+function copyEnlistMsg(){
+  var m=window._enlistMsg||''; if(!m) return;
+  if(navigator.clipboard && navigator.clipboard.writeText){ navigator.clipboard.writeText(m).then(function(){ alert('Copied. Paste it to the new soldier.'); },function(){ window.prompt('Copy this message:', m); }); }
+  else { window.prompt('Copy this message:', m); }
 }
 function payoutTour(){
   if(currentPlayer!==ADMIN) return;
