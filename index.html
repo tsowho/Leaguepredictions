@@ -1069,6 +1069,7 @@ function doSignup() {
   if(pin.length !== 4 || !/^\d{4}$/.test(pin)) { err.textContent = 'PIN must be 4 digits'; return; }
   if(pin !== pin2) { err.textContent = 'PINs do not match'; return; }
   if(name.length < 2 || name.length > 15) { err.textContent = 'Name must be 2-15 characters'; return; }
+  if(!/^[A-Za-z0-9 _-]+$/.test(name)) { err.textContent = 'Name can only use letters, numbers, spaces, - and _'; return; }
   db.ref('pl2627/players/' + name).once('value', function(snap) {
     if(snap.val()) { err.textContent = 'Name already taken'; return; }
     db.ref('pl2627/players/' + name).set({ pin: pin, joinedAt: Date.now() });
@@ -2048,7 +2049,7 @@ function resetBarracks(){
   ['chips','stakes','duels','coinAwards','tourPayouts'].forEach(function(n){ db.ref('pl2627/'+n).remove(); });
   alert('Barracks reset. Everyone starts fresh on next login.');
 }
-function toggleEnlist(){ window.enlistOpen=!window.enlistOpen; render(); }
+function toggleEnlist(){ window.enlistOpen=!window.enlistOpen; if(!window.enlistOpen){ window._enlistHtml=''; window._enlistMsg=''; } render(); }
 function brkEnlistPanel(){
   var h='<div style="margin-top:4px;margin-bottom:10px;background:#0c141b;border:1px solid #4285F4;border-radius:10px;padding:12px">';
   h+='<div style="font-size:12px;color:#8ab4f8;font-weight:700;margin-bottom:4px">&#128100; Enlist a soldier</div>';
@@ -2056,26 +2057,27 @@ function brkEnlistPanel(){
   h+='<input id="enlistName" placeholder="Callsign" style="width:100%;box-sizing:border-box;background:#0a0f16;border:1px solid var(--border);color:#fff;border-radius:8px;padding:9px;font-size:13px;margin-bottom:6px">';
   h+='<input id="enlistPin" placeholder="PIN (blank = auto-generate)" inputmode="numeric" style="width:100%;box-sizing:border-box;background:#0a0f16;border:1px solid var(--border);color:#fff;border-radius:8px;padding:9px;font-size:13px;margin-bottom:8px">';
   h+='<button onclick="adminEnlist()" style="width:100%;background:#15202f;border:1px solid #4285F4;color:#8ab4f8;border-radius:9px;padding:10px;font-size:12px;font-weight:700;cursor:pointer">Create account</button>';
-  h+='<div id="enlistResult" style="margin-top:10px"></div>';
+  h+='<div id="enlistResult" style="margin-top:10px">'+(window._enlistHtml||'')+'</div>';
   h+='</div>';
   return h;
 }
+function setEnlistOut(html){ window._enlistHtml=html; var o=document.getElementById('enlistResult'); if(o) o.innerHTML=html; }
 function adminEnlist(){
   if(currentPlayer!==ADMIN) return;
   if(!requireAdminAuth()) return;
-  var out=document.getElementById('enlistResult');
+  var out={ set innerHTML(v){ setEnlistOut(v); }, get innerHTML(){ return window._enlistHtml||''; } };
   var name=document.getElementById('enlistName').value.trim();
   var pin=document.getElementById('enlistPin').value.trim();
   if(!name){ out.innerHTML='<span style="color:#e2706e;font-size:12px">Enter a callsign.</span>'; return; }
   if(name.length<2||name.length>15){ out.innerHTML='<span style="color:#e2706e;font-size:12px">Callsign must be 2 to 15 characters.</span>'; return; }
-  if(name.indexOf('/')>-1||name.indexOf('.')>-1||name.indexOf('#')>-1||name.indexOf('$')>-1||name.indexOf('[')>-1||name.indexOf(']')>-1){ out.innerHTML='<span style="color:#e2706e;font-size:12px">Callsign cannot contain . # $ [ ] or /</span>'; return; }
+  if(!/^[A-Za-z0-9 _-]+$/.test(name)){ out.innerHTML='<span style="color:#e2706e;font-size:12px">Callsign can only use letters, numbers, spaces, - and _</span>'; return; }
   if(!pin){ pin=String(Math.floor(1000+Math.random()*9000)); }
   if(!/^\d{4}$/.test(pin)){ out.innerHTML='<span style="color:#e2706e;font-size:12px">PIN must be 4 digits.</span>'; return; }
   db.ref('pl2627/players/'+name).once('value',function(snap){
     if(snap.val()){ out.innerHTML='<span style="color:#e2706e;font-size:12px">That callsign is already taken.</span>'; return; }
     db.ref('pl2627/players/'+name).set({ pin:pin, joinedAt:Date.now() },function(werr){
-      if(werr){ out.innerHTML='<span style="color:#e2706e;font-size:12px">Could not create: '+werr.message+'</span>'; return; }
-      var msg='Welcome to Berry Predictions, soldier \ud83e\udee1\nYour callsign: '+name+'\nYour PIN: '+pin+'\n\nHow to get in:\n1. Open tsowho.github.io/Leaguepredictions in Chrome or Safari (not inside Telegram).\n2. Tap Log in, then enter your callsign and PIN.\n3. Tap Secure your account and link Google so you never need the PIN again.\n\nSee you on the leaderboard.';
+      if(werr){ out.innerHTML='<span style="color:#e2706e;font-size:12px">Could not create: '+escapeHtml(werr.message)+'</span>'; return; }
+      var msg='Welcome to Berry Predictions, soldier \ud83e\udee1\nYour callsign: '+name+'\nYour PIN: '+pin+'\n\nHow to get in:\n1. Open https://tsowho.github.io/Leaguepredictions in Chrome or Safari (not inside Telegram).\n2. Tap Log in, then enter your callsign and PIN.\n3. Tap Secure your account and link Google so you never need the PIN again.\n\nSee you on the leaderboard.';
       window._enlistMsg=msg;
       var safe=msg.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/\n/g,'<br>');
       out.innerHTML='<div style="background:#0a0f16;border:1px solid #2fd39b;border-radius:8px;padding:10px;font-size:12px;color:#d6e4d6;line-height:1.5">'+safe+'</div>'
