@@ -1310,7 +1310,17 @@ function ukOffset(dateStr) { // '+01:00' during British Summer Time, else '+00:0
   return (noon >= lastSundayUTC(y, 2) && noon < lastSundayUTC(y, 9)) ? '+01:00' : '+00:00';
 }
 function getMatchTime(m) {
+  var fx = (typeof state !== 'undefined' && state.config && state.config.fixtures) ? state.config.fixtures['m' + m.id] : null;
+  if (fx && fx.kickoffAt) return new Date(fx.kickoffAt);
   return new Date(m.date + 'T' + m.time + ':00' + ukOffset(m.date)); // UK local time, GMT/BST aware
+}
+function fmtMatchWhen(m) {
+  var fx = (typeof state !== 'undefined' && state.config && state.config.fixtures) ? state.config.fixtures['m' + m.id] : null;
+  if (!fx || !fx.kickoffAt) return fmtDate(m.date) + ' ' + m.time + ' UK';
+  var d = new Date(fx.kickoffAt);
+  var parts = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/London', weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false }).formatToParts(d);
+  var o = {}; parts.forEach(function(x){ o[x.type] = x.value; });
+  return o.weekday + ' ' + o.day + ' ' + o.month + ' ' + o.hour + ':' + o.minute + ' UK';
 }
 
 function fmtDate(d) {
@@ -2453,7 +2463,7 @@ function renderPredict() {
     var actual = state.actuals['m' + m.id];
 
     h += '<div class="match-card">';
-    h += '<div class="match-meta"><span>' + fmtDate(m.date) + ' ' + m.time + ' UK</span>';
+    h += '<div class="match-meta"><span>' + fmtMatchWhen(m) + '</span>';
     if(locked) h += '<span style="color:var(--amber)">&#128274; Locked</span>';
     else h += '<span style="color:var(--accent)">&#128275; Open</span>';
     h += '</div>';
@@ -2836,7 +2846,7 @@ function renderCLPredict() {
     var pred = myPreds['m' + m.id];
     var actual = state.cl_actuals['m' + m.id];
     h += '<div class="match-card">';
-    h += '<div class="match-meta"><span>' + fmtDate(m.date) + ' ' + m.time + ' UK</span>';
+    h += '<div class="match-meta"><span>' + fmtMatchWhen(m) + '</span>';
     if(locked) h += '<span style="color:var(--amber)">&#128274; Locked</span>';
     else h += '<span style="color:var(--accent)">&#128275; Open</span>';
     h += '</div>';
@@ -3676,7 +3686,7 @@ renderPredict = function() {
     var actual = state.actuals['m' + m.id];
 
     h += '<div class="match-card">';
-    h += '<div class="match-meta"><span>' + fmtDate(m.date) + ' ' + m.time + ' UK</span>';
+    h += '<div class="match-meta"><span>' + fmtMatchWhen(m) + '</span>';
     if(locked) h += '<span style="color:var(--amber)">&#128274; Locked</span>';
     else h += '<span style="color:var(--accent)">&#128275; Open</span>';
     h += '</div>';
