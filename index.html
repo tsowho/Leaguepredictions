@@ -3789,13 +3789,15 @@ function toggleChatPanel() {
 }
 
 var chatReplyTo=null;
-window.setChatReply=function(key){ var m=chatMessages.filter(function(x){return x.key===key;})[0]; if(!m) return; chatReplyTo={key:key,name:m.name,text:(m.text||'').slice(0,80)}; var inp=document.getElementById('floatingChatInput'); if(inp){inp.placeholder='Reply to '+m.name+'...'; inp.focus();} renderFloatingChat(); };
-window.clearChatReply=function(){ chatReplyTo=null; var inp=document.getElementById('floatingChatInput'); if(inp) inp.placeholder='Type a message...'; renderFloatingChat(); };
+window.setChatReply=function(key){ var m=chatMessages.filter(function(x){return x.key===key;})[0]; if(!m) return; chatReplyTo={key:key,name:m.name,text:(m.text||'').slice(0,80)}; var inp=document.getElementById('floatingChatInput'); if(inp){inp.placeholder='Reply to '+m.name+'...'; inp.focus();} renderFloatingChat(true); };
+window.clearChatReply=function(){ chatReplyTo=null; var inp=document.getElementById('floatingChatInput'); if(inp) inp.placeholder='Type a message...'; renderFloatingChat(true); };
 window.deleteChatMsg=function(key){ if(currentPlayer!==ADMIN && currentPlayer!=='Muse') return; if(!confirm('Delete this message?')) return; db.ref('pl2627/chat/'+key).remove(); };
 var chatEmojiOpen=null;
-window.toggleEmojiPicker=function(key){ chatEmojiOpen=(chatEmojiOpen===key?null:key); renderFloatingChat(); };
+window.toggleEmojiPicker=function(key){ chatEmojiOpen=(chatEmojiOpen===key?null:key); renderFloatingChat(true); };
 window.reactChat=function(key,emoji){ chatEmojiOpen=null; if(!currentPlayer) return; var ref=db.ref('pl2627/chat/'+key+'/reactions/'+emoji+'/'+currentPlayer); ref.once('value').then(function(snap){ if(snap.exists()) ref.remove(); else ref.set(true); }); };
-function renderFloatingChat() {
+function renderFloatingChat(keepScroll) {
+  var _prevScroll=null,_wasBottom=true;
+  var _el0=document.getElementById('floatingChatMsgs'); if(_el0){ _prevScroll=_el0.scrollTop; _wasBottom=(_el0.scrollHeight-_el0.scrollTop-_el0.clientHeight)<80; }
   var el = document.getElementById('floatingChatMsgs');
   if(!el) return;
   if(chatMessages.length === 0) {
@@ -3824,7 +3826,7 @@ function renderFloatingChat() {
     h += '</div></div>';
   });
   el.innerHTML = h;
-  el.scrollTop = el.scrollHeight;
+  if(keepScroll && _prevScroll!==null && !_wasBottom) el.scrollTop=_prevScroll; else if(_wasBottom || !keepScroll) el.scrollTop=el.scrollHeight; else el.scrollTop=_prevScroll;
 }
 
 function updateChatBadge() {
