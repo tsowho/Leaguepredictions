@@ -3817,7 +3817,8 @@ function renderFloatingChat(keepScroll) {
     h += '<div style="max-width:75%;padding:6px 10px;border-radius:10px;background:rgba(255,255,255,0.05);' + (isMe ? 'color:#1d9e75;border-bottom-right-radius:3px' : 'border-bottom-left-radius:3px') + '">';
     h += '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:10px;font-weight:600;margin-bottom:1px;' + 'color:var(--accent)' + '"><span>' + escapeHtml(msg.name) + '</span><button title="Reply" onclick="setChatReply(\''+msg.key+'\')" style="background:none;border:none;color:inherit;cursor:pointer;font-size:14px;line-height:1;padding:0">\u21A9</button></div>';
     if(msg.replyTo) h += '<div style="font-size:11px;opacity:.85;margin-bottom:4px">\u21A9 Replying to ' + escapeHtml(msg.replyTo.name||'') + '</div>';
-    h += '<div style="font-size:13px;word-break:break-word">' + escapeHtml(msg.text) + '</div>';
+    var _txt=escapeHtml(msg.text).replace(/@([A-Za-z0-9_]+)/g,function(m,n){ return '<span style="color:'+(n===currentPlayer?'#e6a817':'#1d9e75')+';font-weight:700;background:rgba(230,168,23,.12);border-radius:4px;padding:0 3px">@'+n+'</span>'; });
+    h += '<div style="font-size:13px;word-break:break-word">' + _txt + '</div>';
     var reacts=msg.reactions||{}; var rhtml=''; Object.keys(reacts).forEach(function(e){ var c=Object.keys(reacts[e]||{}).length; if(c) rhtml+='<span style="background:rgba(255,255,255,.08);border-radius:999px;padding:1px 6px;margin-right:4px;font-size:11px">'+e+' '+c+'</span>'; });
     if(rhtml) h+='<div style="margin-top:4px">'+rhtml+'</div>';
     h += '<div style="margin-top:4px;font-size:11px;position:relative"><button title="React" onclick="toggleEmojiPicker(\''+msg.key+'\')" style="background:none;border:none;cursor:pointer;font-size:14px">😀</button>';
@@ -3835,8 +3836,8 @@ function updateChatBadge() {
   var badge = document.getElementById('chatBadge');
   if(!badge) return;
   var unread = 0;
-  chatMessages.forEach(function(m) { if(m.ts > chatLastSeen && m.name !== currentPlayer) unread++; });
-  if(unread > 0) { badge.textContent = unread > 99 ? '99+' : unread; badge.style.display = ''; }
+  var mentioned=false; chatMessages.forEach(function(m) { if(m.ts > chatLastSeen && m.name !== currentPlayer){ unread++; if(currentPlayer && (m.text||'').indexOf('@'+currentPlayer)>-1) mentioned=true; } });
+  if(unread > 0) { badge.textContent = mentioned ? '@' : (unread > 99 ? '99+' : unread); badge.style.display = ''; }
   else { badge.style.display = 'none'; }
 }
 
