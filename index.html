@@ -381,12 +381,12 @@ body.theme-light .match-inputs input { background:#eef2f6; }
 <button class="chat-fab" id="chatFab" onclick="toggleChatPanel()" style="display:none">&#128172;<span class="chat-fab-badge" id="chatBadge" style="display:none">0</span></button>
 <button class="theme-fab" onclick="toggleTheme()"><span class="theme-ico">&#127769;</span></button>
 <div class="chat-panel" id="chatPanel">
-<div class="chat-panel-hdr"><h3>&#128172; Chat</h3><button class="chat-panel-close" onclick="toggleChatPanel()">&times;</button></div>
+<div class="chat-panel-hdr"><h3>&#128172; Chat <span id="chatMeta" style="font-size:11px;color:var(--muted);font-weight:400"></span></h3><button class="chat-panel-close" onclick="toggleChatPanel()">&times;</button></div>
 <div id="floatingChatMsgs" style="flex:1;overflow-y:auto;padding:10px 14px;display:flex;flex-direction:column;gap:6px;max-height:320px"></div>
-<div style="display:flex;gap:6px;padding:8px 14px 0"><button onclick="shareMyPick()" style="flex:1;padding:7px;border-radius:8px;border:1px solid var(--border);background:rgba(29,158,117,.15);color:var(--fg);font-weight:700;cursor:pointer">⚽ Share my pick</button> <button onclick="createChatPoll()" style="flex:1;padding:7px;border-radius:8px;border:1px solid var(--border);background:rgba(230,168,23,.15);color:var(--fg);font-weight:700;cursor:pointer">📊 Poll</button></div>
+<div style="display:flex;gap:6px;padding:8px 14px 0"><button onclick="shareMyPick()" style="flex:1;padding:7px;border-radius:8px;border:1px solid var(--border);background:rgba(29,158,117,.15);color:var(--fg);font-weight:700;cursor:pointer">⚽ Share my pick</button> <button onclick="createChatPoll()" style="flex:1;padding:7px;border-radius:8px;border:1px solid var(--border);background:rgba(230,168,23,.15);color:var(--fg);font-weight:700;cursor:pointer">📊 Poll</button> <button onclick="duelFromChat()" style="flex:1;padding:7px;border-radius:8px;border:1px solid var(--border);background:rgba(226,75,74,.15);color:var(--fg);font-weight:700;cursor:pointer">⚔️ Duel</button></div>
 <div id="mentionBox" style="display:none;margin:6px 14px 0;background:var(--card);border:1px solid var(--border);border-radius:10px;overflow:hidden"></div>
 <div style="display:flex;gap:6px;padding:10px 14px;border-top:1px solid var(--border)">
-<input type="text" id="floatingChatInput" oninput="mentionAuto(this)" placeholder="Type a message..." style="flex:1;padding:8px 10px;border-radius:8px;border:1px solid var(--border);background:var(--input-bg);color:var(--fg);font-size:13px" maxlength="300" onkeydown="if(event.key==='Enter')sendFloatingChat()" />
+<input type="text" id="floatingChatInput" oninput="mentionAuto(this);chatTyping()" placeholder="Type a message..." style="flex:1;padding:8px 10px;border-radius:8px;border:1px solid var(--border);background:var(--input-bg);color:var(--fg);font-size:13px" maxlength="300" onkeydown="if(event.key==='Enter')sendFloatingChat()" />
 <button class="btn-save" onclick="sendFloatingChat()" style="margin-left:0">Send</button>
 </div>
 </div>
@@ -1023,6 +1023,9 @@ stateRef.child('stakes').on('value', function(snap) { state.stakes = snap.val() 
 stateRef.child('duels').on('value', function(snap) { state.duels = snap.val() || {}; if(currentPlayer) render(); });
 stateRef.child('coinAwards').on('value', function(snap) { state.coinAwards = snap.val() || {}; if(currentPlayer) render(); });
 stateRef.child('liveScores').on('value', function(snap) { state.liveScores = snap.val() || {}; if(currentPlayer) render(); });
+stateRef.child('presence').on('value', function(snap){ state.presence=snap.val()||{}; if(typeof renderChatMeta==='function') renderChatMeta(); });
+stateRef.child('typing').on('value', function(snap){ state.typing=snap.val()||{}; if(typeof renderChatMeta==='function') renderChatMeta(); });
+stateRef.child('pinnedChat').on('value', function(snap){ state.pinnedChat=snap.val()||null; if(typeof renderFloatingChat==='function') renderFloatingChat(true); });
 stateRef.child('tourPayouts').on('value', function(snap) { state.tourPayouts = snap.val() || {}; if(currentPlayer) render(); });
 
 
@@ -3780,7 +3783,7 @@ function toggleChatPanel() {
   var panel = document.getElementById('chatPanel');
   panel.classList.toggle('open');
   if(panel.classList.contains('open')) {
-    chatLastSeen = Date.now();
+    chatLastSeen = Date.now(); if(currentPlayer) db.ref('pl2627/presence/'+currentPlayer).set(Date.now()); renderChatMeta();
     localStorage.setItem('lp_chatSeen', chatLastSeen);
     updateChatBadge();
     renderFloatingChat();
@@ -3808,6 +3811,7 @@ function renderFloatingChat(keepScroll) {
     return;
   }
   var h = '';
+  if(state.pinnedChat && state.pinnedChat.text) h+='<div style="font-size:12px;padding:8px;border:1px solid rgba(230,168,23,.4);background:rgba(230,168,23,.1);border-radius:8px">📌 <b>'+escapeHtml(state.pinnedChat.name||'')+':</b> '+escapeHtml(state.pinnedChat.text)+((currentPlayer===ADMIN||currentPlayer==='Muse')?' <button onclick="unpinChat()" style="float:right;background:none;border:none;color:#e24b4a;cursor:pointer">x</button>':'')+'</div>';
   if(chatReplyTo) h+='<div style="font-size:11px;color:var(--muted);padding:6px;border:1px solid var(--border);border-radius:8px">Replying to '+escapeHtml(chatReplyTo.name)+' <button onclick="clearChatReply()" style="float:right;background:none;border:none;color:#e24b4a;cursor:pointer">x</button></div>';
   chatMessages.forEach(function(msg) {
     var isMe = msg.name === currentPlayer;
@@ -3824,6 +3828,7 @@ function renderFloatingChat(keepScroll) {
     if(rhtml) h+='<div style="margin-top:4px">'+rhtml+'</div>';
     h += '<div style="margin-top:4px;font-size:11px;position:relative"><button title="React" onclick="toggleEmojiPicker(\''+msg.key+'\')" style="background:none;border:none;cursor:pointer;font-size:14px">😀</button>';
     if(chatEmojiOpen===msg.key){ h+='<span style="display:inline-flex;gap:2px;background:var(--card);border:1px solid var(--border);border-radius:999px;padding:3px 8px;margin-left:4px;box-shadow:0 4px 14px rgba(0,0,0,.35)">'; ['❤️','😂','🔥','👍','😱','🙏'].forEach(function(e){ h+='<button onclick="reactChat(\''+msg.key+'\',\''+e+'\')" style="background:none;border:none;cursor:pointer;font-size:16px">'+e+'</button>'; }); h+='</span>'; }
+    if(currentPlayer===ADMIN || currentPlayer==='Muse') h+='<button onclick="pinChatMsg(\''+msg.key+'\')" style="background:none;border:none;cursor:pointer" title="Pin">📌</button>';
     if(currentPlayer===ADMIN || currentPlayer==='Muse') h+='<button onclick="deleteChatMsg(\''+msg.key+'\')" style="background:none;border:none;color:#e24b4a;cursor:pointer" title="Delete">🗑️</button>';
     h += '</div>';
     h += '<div style="font-size:9px;margin-top:2px;' + 'color:var(--muted)' + '">' + timeStr + '</div>';
@@ -3880,6 +3885,28 @@ window.pickMention=function(name){
   var inp=document.getElementById('floatingChatInput'); var box=document.getElementById('mentionBox');
   var at=inp.value.lastIndexOf('@'); inp.value=inp.value.slice(0,at)+'@'+name+' ';
   if(box) box.style.display='none'; inp.focus();
+};
+
+
+window.pinChatMsg=function(key){ var m=chatMessages.filter(function(x){return x.key===key;})[0]; if(!m) return; db.ref('pl2627/pinnedChat').set({key:key,name:m.name,text:(m.text||'').slice(0,300),ts:Date.now()}); };
+window.unpinChat=function(){ db.ref('pl2627/pinnedChat').remove(); };
+var _typingTimer=null;
+window.chatTyping=function(){ if(!currentPlayer) return; db.ref('pl2627/typing/'+currentPlayer).set(Date.now()); clearTimeout(_typingTimer); _typingTimer=setTimeout(function(){ db.ref('pl2627/typing/'+currentPlayer).remove(); },3000); };
+window.renderChatMeta=function(){
+  var el=document.getElementById('chatMeta'); if(!el) return;
+  var now=Date.now(); var online=Object.keys(state.presence||{}).filter(function(n){ return now-(state.presence[n]||0)<70000; });
+  var typing=Object.keys(state.typing||{}).filter(function(n){ return n!==currentPlayer && now-(state.typing[n]||0)<4000; });
+  el.textContent='🟢 '+online.length+' online'+(typing.length?' · '+typing.join(', ')+' typing...':'');
+};
+setInterval(function(){ if(currentPlayer){ db.ref('pl2627/presence/'+currentPlayer).set(Date.now()); } if(typeof renderChatMeta==='function') renderChatMeta(); },30000);
+window.duelFromChat=function(){
+  if(!currentPlayer) return;
+  var opp=prompt('Duel who? Type exact callsign'); if(!opp) return; opp=opp.trim();
+  var match=Object.keys(state.players||{}).filter(function(n){return n.toLowerCase()===opp.toLowerCase();})[0];
+  if(!match){ alert('No player called '+opp); return; }
+  var ante=parseInt(prompt('Ante chips 50 to 500?','50'),10); if(!ante) return;
+  _duelSel={opp:match,ante:ante}; issueDuel();
+  db.ref('pl2627/chat').push({name:currentPlayer,text:'⚔️ @'+match+' I challenge you to a duel for '+ante+' chips. Accept in Berry Barracks.',ts:firebase.database.ServerValue.TIMESTAMP});
 };
 
 window.sendFloatingChat = function() {
