@@ -3347,12 +3347,13 @@ function showTickerMsg() {
 function liveScoresHTML(){
   var ls = state.liveScores || {}; var keys = Object.keys(ls).filter(function(k){ var x=ls[k]; return x && x.s1!==undefined && !(state.actuals && state.actuals[k]); });
   if(!keys.length) return '';
-  var h='<div class="card"><h3 style="color:#e24b4a">&#128308; LIVE <span style="color:var(--muted);font-size:11px">provisional, updates about every 5 minutes</span></h3>';
+  var h='<div class="card"><h3 style="color:#e24b4a">&#128308; LIVE <span style="color:var(--muted);font-size:11px">provisional, next update <span id="liveCountdown">--:--</span></span></h3>';
   keys.forEach(function(k){ var x=ls[k]; var m=PL_MATCHES.filter(function(mm){return 'm'+mm.id===k;})[0]; if(!m) return;
     var pred=(state.predictions[currentPlayer]||{})[k]; var r=pred?calcPoints(pred,x):null;
     h+='<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--border)"><span style="flex:1;text-align:right">'+m.home+'</span><b>'+x.s1+' - '+x.s2+'</b><span style="flex:1">'+m.away+'</span><span style="color:#e24b4a;font-size:12px">'+(x.minute||'')+"'</span></div>";
     if(pred) h+='<div style="font-size:11px;color:var(--muted);text-align:center;padding:4px 0">Your pick '+pred.s1+'-'+pred.s2+(r?' &middot; +'+r.pts+' provisional':'')+'</div>';
   });
+  setTimeout(function(){ function tick(){ var el=document.getElementById('liveCountdown'); if(!el) return; var now=Date.now(); var next=Math.ceil((now+1000)/300000)*300000; var d=Math.max(0,Math.floor((next-now)/1000)); el.textContent=Math.floor(d/60)+':'+String(d%60).padStart(2,'0'); } tick(); if(window._liveCd) clearInterval(window._liveCd); window._liveCd=setInterval(tick,1000); },50);
   return h+'</div>';
 }
 
