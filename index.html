@@ -420,6 +420,9 @@ auth.onAuthStateChanged(function(u){ adminUid=(u && !u.isAnonymous)?u.uid:null; 
 // ========== CONFIG ==========
 var ADMIN = 'Baba';
 var ADMIN_UID = 'V6lCkCrqBYMLiyToRfcOGfMQC3P2'; // Firebase UID of the admin Google account; only this account unlocks admin
+var READONLY_ADMINS = ['Muse']; // see admin screens, cannot perform actions
+function isAdminView(p){ return p===ADMIN || READONLY_ADMINS.indexOf(p)>-1; }
+function isAdminWrite(p){ return p===ADMIN; }
 function isAdminAuthed(){ return !!adminUid && (!ADMIN_UID || adminUid===ADMIN_UID); }
 function requireAdminAuth(){ if(ADMIN_UID && !isAdminAuthed()){ alert('Sign in as admin first. Use the Sign in with Google button at the top of the page.'); return false; } return true; }
 var FOUNDER_CUTOFF = new Date('2026-08-21T20:00:00+01:00').getTime(); // joined before PL kickoff = Berry First Airborne I (originals only)
@@ -1420,7 +1423,7 @@ function render(immediate) {
     return;
   }
 
-  if((currentPlayer === ADMIN || currentPlayer === 'Muse')) h += adminAuthBanner();
+  if(isAdminWrite(currentPlayer)) h += adminAuthBanner();
   switch(currentTab) {
     case 'dashboard': h += renderDashboard(); break;
     case 'predict': h += renderPredict(); break;
@@ -1544,7 +1547,7 @@ function placeStake(matchId){
   db.ref('pl2627').update(upd);
 }
 function settleStakes(matchId, as1, as2){
-  if((currentPlayer !== ADMIN && currentPlayer !== 'Muse')) return;
+  if(!isAdminWrite(currentPlayer)) return;
   if(!state.stakes) return;
   var mk='m'+matchId;
   Object.keys(state.stakes).forEach(function(pl){
@@ -1575,7 +1578,7 @@ function settleStakes(matchId, as1, as2){
   });
 }
 function settleAllStakes(){
-  if((currentPlayer !== ADMIN && currentPlayer !== 'Muse')) return;
+  if(!isAdminWrite(currentPlayer)) return;
   if(!state.stakes) return;
   var mx=BARRACKS.mult, econ=BARRACKS.economy;
   Object.keys(state.stakes).forEach(function(pl){
@@ -1680,7 +1683,7 @@ function acceptDuel(id){
 function declineDuel(id){ var d=state.duels && state.duels[id]; if(!d||d.status!=='pending') return; if(d.to!==currentPlayer && currentPlayer!==ADMIN) return; var upd={}; upd['chips/'+d.from]=_chipObj(d.from,d.ante,d.ante); upd['duels/'+id]=Object.assign({}, d, {status:'declined',settledTs:Date.now()}); db.ref('pl2627').update(upd); render(); }
 function cancelDuel(id){ var d=state.duels && state.duels[id]; if(!d||d.status!=='pending') return; if(d.from!==currentPlayer && currentPlayer!==ADMIN) return; var upd={}; upd['chips/'+d.from]=_chipObj(d.from,d.ante,d.ante); upd['duels/'+id]=Object.assign({}, d, {status:'cancelled',settledTs:Date.now()}); db.ref('pl2627').update(upd); render(); }
 function settleDuels(){
-  if((currentPlayer !== ADMIN && currentPlayer !== 'Muse')) return;
+  if(!isAdminWrite(currentPlayer)) return;
   if(!state.duels) return;
   var deltas={}; function add(pl,b,n){ if(!deltas[pl]) deltas[pl]={bal:0,net:0}; deltas[pl].bal+=b; deltas[pl].net+=n; }
   var updates={};
@@ -2366,7 +2369,7 @@ function renderRewards() {
 }
 function renderDashboard() {
   var h = '';
-  var isAdmin = (currentPlayer === ADMIN || currentPlayer === 'Muse');
+  var isAdmin = isAdminView(currentPlayer);
 
   // Header
   h += '<div class="header"><h2>&#128075; Hey, ' + currentPlayer + '</h2><span class="user-info" onclick="logout()">Log out</span></div>'; h += brkPlayerLinkBanner();
@@ -2582,7 +2585,7 @@ function renderResults() {
   }
 
   // Admin: enter results
-  if((currentPlayer === ADMIN || currentPlayer === 'Muse')) {
+  if(isAdminWrite(currentPlayer)) {
     h += '<div class="admin-section"><h3>&#128737; Admin: Enter results</h3>';
     mwMatches.forEach(function(m) {
       var actual = state.actuals['m' + m.id] || {};
@@ -2631,7 +2634,7 @@ function selectInactive(all) {
   render();
 }
 function bulkRemoveInactive() {
-  if((currentPlayer !== ADMIN && currentPlayer !== 'Muse')) return;
+  if(!isAdminWrite(currentPlayer)) return;
   var names = Object.keys(inactiveSel);
   if(names.length === 0) { alert('No players selected. Tick the players you want to remove first.'); return; }
   if(!confirm('Permanently remove ' + names.length + ' inactive player' + (names.length!==1?'s':'') + '?\n\nThis deletes their account and picks. It cannot be undone.\n\n' + names.slice(0,15).join(', ') + (names.length>15 ? ', and ' + (names.length-15) + ' more' : ''))) return;
@@ -2655,7 +2658,7 @@ function renderPlayers() {
   var h = '';
   h += '<div class="header"><h2>&#128101; Players</h2><span class="user-info" onclick="logout()">Log out</span></div>';
 
-  var isAdmin = (currentPlayer === ADMIN || currentPlayer === 'Muse');
+  var isAdmin = isAdminView(currentPlayer);
   var players = Object.keys(state.players);
   players.sort(function(a,b){
     var ta = (state.players[a] && state.players[a].joinedAt) || 0;
@@ -2671,7 +2674,7 @@ function renderPlayers() {
     h += '<div class="card" style="border:1px solid var(--accent);background:rgba(47,211,155,0.08)"><div style="font-size:14px;font-weight:700;color:var(--accent)">&#127881; ' + newCount + ' new signup' + (newCount!==1?'s':'') + ' this window</div><div style="font-size:12px;color:var(--muted);margin-top:3px">Newest are at the bottom of the list, badged NEW.</div></div>';
   }
 
-  if(isAdmin) {
+  if(isAdminWrite(currentPlayer)) {
     var inactiveList = players.filter(function(pn){ return pn !== ADMIN && !isActivePlayer(pn); });
     h += '<div class="card" style="border:1px solid rgba(226,75,74,0.4)">';
     h += '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px"><div style="font-size:15px;font-weight:700;color:#e24b4a">&#128465;&#65039; Inactive players</div><span style="font-size:12px;color:var(--muted)">' + inactiveList.length + ' with 0 predictions</span></div>';
@@ -2709,7 +2712,7 @@ function renderPlayers() {
     h += '<span style="flex:1;font-size:14px;' + (isMe ? 'color:var(--accent);font-weight:600' : '') + '">' + p + founderStar(p) + reinforcementBadge(p) + googleLinkedBadge(p) + (isMe ? ' (you)' : '') + '</span>';
     if(isNew) h += '<span style="font-size:10px;font-weight:700;color:#05100b;background:var(--accent);padding:2px 8px;border-radius:20px">NEW</span>';
     h += '<span style="font-size:12px;color:var(--muted);min-width:52px;text-align:right">' + joinDateStr(t) + '</span>';
-    if(isAdmin && p !== ADMIN) {
+    if(isAdminWrite(currentPlayer) && p !== ADMIN) {
       h += '<span style="font-size:11px;color:var(--red);cursor:pointer" onclick="removePlayer(\x27' + p.replace(/'/g, "\\'") + '\x27)">Remove</span>';
     }
     h += '</div>';
@@ -2784,7 +2787,7 @@ function renderCLLeaderboard() {
   return h;
 }
 function saveCLActual(matchId) {
-  if((currentPlayer !== ADMIN && currentPlayer !== 'Muse')) return;
+  if(!isAdminWrite(currentPlayer)) return;
   var s1 = document.getElementById('cl_actual_s1_' + matchId).value;
   var s2 = document.getElementById('cl_actual_s2_' + matchId).value;
   if(s1 === '' || s2 === '' || isNaN(s1) || isNaN(s2)) { alert('Enter both scores'); return; }
@@ -2813,7 +2816,7 @@ function renderCLResults() {
       h += '<span class="match-result" style="width:60px;text-align:center;display:inline-block"><span style="font-size:12px;color:var(--muted)">vs</span></span>';
     }
     h += '<span class="match-team away">' + m.away + '</span></div>';
-    if((currentPlayer === ADMIN || currentPlayer === 'Muse')) {
+    if(isAdminWrite(currentPlayer)) {
       h += '<div class="match-inputs" style="justify-content:center;margin-top:8px;position:relative">';
       h += '<input type="number" min="0" id="cl_actual_s1_' + m.id + '" value="' + (actual && actual.s1 !== undefined ? actual.s1 : '') + '" style="width:50px">';
       h += '<span class="dash">-</span>';
@@ -2898,19 +2901,19 @@ function submitPrediction(matchId) {
 }
 
 function setSignupGate(open) {
-  if((currentPlayer !== ADMIN && currentPlayer !== 'Muse')) return;
+  if(!isAdminWrite(currentPlayer)) return;
   if(!requireAdminAuth()) return;
   if(!confirm((open ? 'Open' : 'Close') + ' signups for new players?')) return;
   if(open) db.ref('pl2627/config/gateOpenedAt').set(Date.now());
   db.ref('pl2627/config/signupGate').set(open ? 'open' : 'closed');
 }
 function lockMW(mw) {
-  if((currentPlayer !== ADMIN && currentPlayer !== 'Muse')) return;
+  if(!isAdminWrite(currentPlayer)) return;
   if(!requireAdminAuth()) return;
   db.ref('pl2627/manualLock/mw' + mw).set(true);
 }
 function unlockMW(mw) {
-  if((currentPlayer !== ADMIN && currentPlayer !== 'Muse')) return;
+  if(!isAdminWrite(currentPlayer)) return;
   if(!requireAdminAuth()) return;
   if(confirm('Re-open predictions for MW' + mw + '? Only do this if you locked it by mistake.')) {
     db.ref('pl2627/manualLock/mw' + mw).remove();
@@ -2938,7 +2941,7 @@ window.switchLeague = function(league) {
 };
 
 function removePlayer(name) {
-  if((currentPlayer !== ADMIN && currentPlayer !== 'Muse')) return;
+  if(!isAdminWrite(currentPlayer)) return;
   if(!confirm('Remove ' + name + '?')) return;
   db.ref('pl2627/players/' + name).remove();
   db.ref('pl2627/predictions/' + name).remove();
@@ -3080,7 +3083,7 @@ window.redeemReward = function(label, cost) {
 };
 
 window.approveRedemption = function(id) {
-  if((currentPlayer !== ADMIN && currentPlayer !== 'Muse')) return;
+  if(!isAdminWrite(currentPlayer)) return;
   if(!requireAdminAuth()) return;
   var adminPin = (state.players[ADMIN] || {}).pin;
   var entered = prompt('Enter your admin PIN to approve (deducts coins):');
@@ -3090,14 +3093,14 @@ window.approveRedemption = function(id) {
 };
 
 window.rejectRedemption = function(id) {
-  if((currentPlayer !== ADMIN && currentPlayer !== 'Muse')) return;
+  if(!isAdminWrite(currentPlayer)) return;
   if(!requireAdminAuth()) return;
   if(!confirm('Reject this redemption? No coins are deducted.')) return;
   db.ref('pl2627/redemptions/' + id).update({ status: 'rejected', approvedBy: ADMIN, approvedAt: Date.now() });
 };
 
 window.fulfillRedemption = function(id) {
-  if((currentPlayer !== ADMIN && currentPlayer !== 'Muse')) return;
+  if(!isAdminWrite(currentPlayer)) return;
   if(!requireAdminAuth()) return;
   if(!confirm('Mark as fulfilled? Confirm you have sent the airtime/data to the player.')) return;
   db.ref('pl2627/redemptions/' + id).update({ status: 'fulfilled', fulfilledAt: Date.now() });
@@ -3347,7 +3350,7 @@ function showTickerMsg() {
 var _origRenderDashboard = renderDashboard;
 renderDashboard = function() {
   var h = '';
-  var isAdmin = (currentPlayer === ADMIN || currentPlayer === 'Muse');
+  var isAdmin = isAdminView(currentPlayer);
 
   // Header
   h += '<div class="header"><h2>&#128075; Hey, ' + currentPlayer + '</h2><span class="user-info" onclick="logout()">Log out</span></div>'; h += brkPlayerLinkBanner();
@@ -3386,7 +3389,7 @@ renderDashboard = function() {
   h += '</div></div>';
 
   // Admin controls
-  if(isAdmin) {
+  if(isAdminWrite(currentPlayer)) {
     var _mwLocked = state.manualLock && state.manualLock['mw' + currentMW];
     var _suOpen = isSignupOpen();
     h += '<div class="card" style="border-color:rgba(230,168,23,0.3)"><h3 style="color:#e6a817">&#128737; Admin controls</h3>';
@@ -3449,7 +3452,8 @@ renderDashboard = function() {
   }
 
   // Admin: redemption approvals
-  if((currentPlayer === ADMIN || currentPlayer === 'Muse')) {
+  if(isAdminView(currentPlayer)) {
+    var canWrite = isAdminWrite(currentPlayer);
     var allReds = [];
     var rr = state.redemptions || {};
     Object.keys(rr).forEach(function(k){ if(rr[k]) allReds.push(Object.assign({ id:k }, rr[k])); });
@@ -3466,13 +3470,13 @@ renderDashboard = function() {
     pending.forEach(function(x){
       h += '<div style="border:1px solid var(--border);border-radius:8px;padding:10px;margin-bottom:8px">';
       h += '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><div><div style="font-size:13px;font-weight:600">' + x.player + '</div><div style="font-size:11px;color:var(--muted)">' + x.reward + ' &middot; ' + (x.cost||0).toLocaleString() + ' &#127827;' + (x.phone ? '<br>&#128222; ' + x.phone : '') + '</div></div><span style="font-size:10px;color:#e6a817">Pending</span></div>';
-      h += '<div style="display:flex;gap:6px"><button onclick="approveRedemption(\x27' + x.id + '\x27)" style="flex:1;padding:6px;border-radius:6px;border:none;background:var(--accent);color:#fff;font-size:11px;font-weight:600;cursor:pointer">Approve</button><button onclick="rejectRedemption(\x27' + x.id + '\x27)" style="flex:1;padding:6px;border-radius:6px;border:1px solid #e24b4a;background:transparent;color:#e24b4a;font-size:11px;font-weight:600;cursor:pointer">Reject</button></div>';
+      if(canWrite){ h += '<div style="display:flex;gap:6px"><button onclick="approveRedemption(\x27' + x.id + '\x27)" style="flex:1;padding:6px;border-radius:6px;border:none;background:var(--accent);color:#fff;font-size:11px;font-weight:600;cursor:pointer">Approve</button><button onclick="rejectRedemption(\x27' + x.id + '\x27)" style="flex:1;padding:6px;border-radius:6px;border:1px solid #e24b4a;background:transparent;color:#e24b4a;font-size:11px;font-weight:600;cursor:pointer">Reject</button></div>'; } else { h += '<div style="font-size:10px;color:var(--muted);text-align:center;padding:2px">View only</div>'; }
       h += '</div>';
     });
     toPayout.forEach(function(x){
       h += '<div style="border:1px solid rgba(55,138,221,0.3);border-radius:8px;padding:10px;margin-bottom:8px">';
       h += '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><div><div style="font-size:13px;font-weight:600">' + x.player + '</div><div style="font-size:11px;color:var(--muted)">' + x.reward + ' &middot; ' + (x.cost||0).toLocaleString() + ' &#127827;' + (x.phone ? '<br>&#128222; ' + x.phone : '') + '</div></div><span style="font-size:10px;color:#378ADD">Approved &middot; to pay out</span></div>';
-      h += '<button onclick="fulfillRedemption(\x27' + x.id + '\x27)" style="width:100%;padding:6px;border-radius:6px;border:none;background:#1d9e75;color:#fff;font-size:11px;font-weight:600;cursor:pointer">&#10003; Mark fulfilled (I\x27ve sent it)</button>';
+      if(canWrite){ h += '<button onclick="fulfillRedemption(\x27' + x.id + '\x27)" style="width:100%;padding:6px;border-radius:6px;border:none;background:#1d9e75;color:#fff;font-size:11px;font-weight:600;cursor:pointer">&#10003; Mark fulfilled (I\x27ve sent it)</button>'; } else { h += '<div style="font-size:10px;color:var(--muted);text-align:center;padding:2px">View only</div>'; }
       h += '</div>';
     });
 
