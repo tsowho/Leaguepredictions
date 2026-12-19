@@ -1188,7 +1188,7 @@ function brkPlayerLinkBanner(){
   if(!currentPlayer) return '';
   if(GOOGLE_LOGIN_TEST_NAMES.length && GOOGLE_LOGIN_TEST_NAMES.indexOf(currentPlayer)===-1) return '';
   var p=state.players[currentPlayer];
-  if(p && p.uid) return '<div style="display:flex;align-items:center;gap:8px;background:rgba(47,211,155,.08);border:1px solid rgba(47,211,155,.3);border-radius:10px;padding:10px 12px;margin-bottom:12px;font-size:12px"><span style="color:#2fd39b;font-weight:700">&#128274; Account secured</span><span style="color:var(--muted)">Linked to Google. One tap to sign in next time.</span></div>';
+  if(p && p.uid) return '<div style="display:flex;align-items:center;gap:8px;background:rgba(47,211,155,.08);border:1px solid rgba(47,211,155,.3);border-radius:10px;padding:6px 10px;margin-bottom:10px;font-size:11px"><span style="color:#2fd39b;font-weight:700">&#128274; Account secured</span><span style="color:var(--muted)">Linked to Google</span></div>';
   return '<div style="background:rgba(66,133,244,.1);border:1px solid rgba(66,133,244,.4);border-radius:12px;padding:12px;margin-bottom:12px">'
     +'<div style="font-size:13px;font-weight:700;color:#8ab4f8;margin-bottom:6px">&#128274; Secure your account</div>'
     +'<div style="font-size:12px;color:var(--muted);margin-bottom:10px">Link Google so only you can log in as <b>'+currentPlayer+'</b>. No PIN to remember, no logout needed.</div>'
@@ -2775,7 +2775,7 @@ function renderCLLeaderboard() {
     var posClass = i === 0 ? 'gold' : i === 1 ? 'silver' : i === 2 ? 'bronze' : '';
     var isMe = p.name === currentPlayer;
     h += '<div class="lb-card" style="' + (isMe ? 'border-color:var(--accent)' : '') + '">';
-    h += '<span class="lb-pos ' + posClass + '">' + (i + 1) + '</span>';
+    h += '<span class="lb-pos ' + posClass + '">' + (i===0?'&#129351;':i===1?'&#129352;':i===2?'&#129353;':(i+1)) + '</span>';
     h += '<span class="lb-name">' + p.name + (isMe ? ' &#128994;' : '') + founderStar(p.name) + reinforcementBadge(p.name) + googleLinkedBadge(p.name) + '</span>';
     h += '<span class="lb-stat">' + p.exact + ' exact</span>';
     h += '<span class="lb-stat">' + p.correct + 'W ' + p.wrong + 'L</span>';
@@ -3368,6 +3368,27 @@ renderDashboard = function() {
   h += '<div class="header"><h2>&#128075; Hey, ' + currentPlayer + '</h2><span class="user-info" onclick="logout()">Log out</span></div>'; h += brkPlayerLinkBanner();
   h += liveScoresHTML();
 
+  // Next matchweek deadline
+  var nextMW = null;
+  for(var mw = 1; mw <= MAX_MW; mw++) {
+    var mwm = getMWMatches(mw);
+    if(mwm.length && !isLocked(mwm[0])) { nextMW = mw; break; }
+  }
+  if(nextMW) {
+    var mwMatches = getMWMatches(nextMW);
+    var firstMatch = mwMatches[0];
+    var diff = getMatchTime(firstMatch) - 600000 - Date.now();
+    var d = Math.floor(diff / 86400000);
+    var hrs = Math.floor((diff % 86400000) / 3600000);
+    var mins = Math.floor((diff % 3600000) / 60000);
+    h += '<div class="deadline-banner">';
+    h += '<div class="dl-label">MATCHWEEK ' + nextMW + ' PICKS LOCK IN</div>';
+    h += '<div class="dl-time">' + d + 'd ' + hrs + 'h ' + mins + 'm</div>';
+    h += '<div style="font-size:11px;color:var(--muted);margin-top:4px;cursor:pointer" onclick="currentMW=' + nextMW + ';switchTab(\x27predict\x27)">Predict now &#8594;</div>';
+    h += '</div>';
+  }
+
+
   // Login streak banner
   h += loginStreakHTML();
 
@@ -3405,7 +3426,7 @@ renderDashboard = function() {
   if(isAdmin) {
     var _mwLocked = state.manualLock && state.manualLock['mw' + currentMW];
     var _suOpen = isSignupOpen();
-    h += '<div class="card" style="border-color:rgba(230,168,23,0.3)"><h3 style="color:#e6a817">&#128737; Admin controls</h3>';
+    h += '<details class="card" style="border-color:rgba(230,168,23,0.3)"><summary style="color:#e6a817;font-weight:700;cursor:pointer">&#128737; Admin drawer</summary><div style="margin-top:10px">';
     h += '<div style="display:flex;flex-wrap:wrap;gap:8px">';
     if(_mwLocked) h += '<button onclick="unlockMW(' + currentMW + ')" style="flex:1;min-width:150px;background:#1d9e75;color:#fff;border:none;border-radius:8px;padding:11px;font-size:12px;font-weight:700;cursor:pointer">&#128275; Unlock MW' + currentMW + '</button>';
     else h += '<button onclick="lockMW(' + currentMW + ')" style="flex:1;min-width:150px;background:#e24b4a;color:#fff;border:none;border-radius:8px;padding:11px;font-size:12px;font-weight:700;cursor:pointer">&#128274; Lock MW' + currentMW + ' now</button>';
@@ -3413,7 +3434,7 @@ renderDashboard = function() {
     else h += '<button onclick="setSignupGate(true)" style="flex:1;min-width:150px;background:#1d9e75;color:#fff;border:none;border-radius:8px;padding:11px;font-size:12px;font-weight:700;cursor:pointer">&#128275; Open signups</button>';
     h += '</div>';
     h += '<div style="font-size:11px;color:var(--muted);margin-top:8px">Signups: <b style="color:' + (_suOpen ? '#1d9e75' : '#e24b4a') + '">' + (_suOpen ? 'OPEN' : 'CLOSED') + '</b>' + (_mwLocked ? ' &middot; MW' + currentMW + ' predictions LOCKED' : '') + '</div>';
-    h += '</div>';
+    h += '</div></details>';
   }
 
     // Redeem rewards card — five options, per-tier locking
@@ -3473,7 +3494,7 @@ renderDashboard = function() {
     var pending = allReds.filter(function(x){ return x.status === 'pending'; });
     var toPayout = allReds.filter(function(x){ return x.status === 'approved'; });
 
-    h += '<div class="card" style="border-color:rgba(230,168,23,0.3)"><h3 style="color:#e6a817">&#128737; Admin &mdash; Redemptions</h3>';
+    h += '<details class="card" style="border-color:rgba(230,168,23,0.3)"><summary style="color:#e6a817;font-weight:700;cursor:pointer">&#128737; Admin &mdash; Redemptions</summary><div style="margin-top:10px">';
     h += '<div style="font-size:11px;color:var(--muted);margin-bottom:10px">Approve needs your PIN &amp; deducts coins. Mark fulfilled once you\x27ve sent it.</div>';
 
     if(pending.length === 0 && toPayout.length === 0) {
@@ -3501,7 +3522,7 @@ renderDashboard = function() {
         h += '<div style="display:flex;justify-content:space-between;align-items:center;padding:6px 0;font-size:12px"><span>' + x.player + ' &middot; ' + x.reward + (x.phone ? '<br><span style="font-size:11px;color:var(--muted)">&#128222; ' + x.phone + '</span>' : '') + '</span><span style="color:' + col + ';font-weight:600">' + lbl + '</span></div>';
       });
     }
-    h += '</div>';
+    h += '</div></details>';
   }
 
   // Stats grid 2x2
@@ -3518,26 +3539,6 @@ renderDashboard = function() {
 
   // Ticker
   h += '<div class="ticker-wrap"><div class="ticker-dot" id="tickerDot" style="background:#1d9e75"></div><div class="ticker-text" id="tickerText"></div></div>';
-
-  // Next matchweek deadline
-  var nextMW = null;
-  for(var mw = 1; mw <= MAX_MW; mw++) {
-    var mwm = getMWMatches(mw);
-    if(mwm.length && !isLocked(mwm[0])) { nextMW = mw; break; }
-  }
-  if(nextMW) {
-    var mwMatches = getMWMatches(nextMW);
-    var firstMatch = mwMatches[0];
-    var diff = getMatchTime(firstMatch) - 600000 - Date.now();
-    var d = Math.floor(diff / 86400000);
-    var hrs = Math.floor((diff % 86400000) / 3600000);
-    var mins = Math.floor((diff % 3600000) / 60000);
-    h += '<div class="deadline-banner">';
-    h += '<div class="dl-label">MATCHWEEK ' + nextMW + ' PICKS LOCK IN</div>';
-    h += '<div class="dl-time">' + d + 'd ' + hrs + 'h ' + mins + 'm</div>';
-    h += '<div style="font-size:11px;color:var(--muted);margin-top:4px;cursor:pointer" onclick="currentMW=' + nextMW + ';switchTab(\x27predict\x27)">Predict now &#8594;</div>';
-    h += '</div>';
-  }
 
   // Leaderboard with prediction points + BerryCoins badge
   h += '<div class="card"><h3>&#127942; Leaderboard</h3>';
