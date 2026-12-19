@@ -1003,7 +1003,7 @@ var CL_MATCHES = [
 var MAX_MW = 38;
 
 // ========== STATE ==========
-var state = { players: {}, predictions: {}, actuals: {}, redemptions: {}, cl_predictions: {}, cl_actuals: {}, loginStreaks: {}, manualLock: {}, config: {} };
+var state = { players: {}, predictions: {}, actuals: {}, redemptions: {}, cl_predictions: {}, cl_actuals: {}, loginStreaks: {}, manualLock: {}, config: {}, liveScores: {} };
 
 // Firebase listeners
 var stateRef = db.ref('pl2627');
@@ -1020,6 +1020,7 @@ stateRef.child('chips').on('value', function(snap) { state.chips = snap.val() ||
 stateRef.child('stakes').on('value', function(snap) { state.stakes = snap.val() || {}; if(currentPlayer) render(); });
 stateRef.child('duels').on('value', function(snap) { state.duels = snap.val() || {}; if(currentPlayer) render(); });
 stateRef.child('coinAwards').on('value', function(snap) { state.coinAwards = snap.val() || {}; if(currentPlayer) render(); });
+stateRef.child('liveScores').on('value', function(snap) { state.liveScores = snap.val() || {}; if(currentPlayer) render(); });
 stateRef.child('tourPayouts').on('value', function(snap) { state.tourPayouts = snap.val() || {}; if(currentPlayer) render(); });
 
 
@@ -2788,7 +2789,7 @@ function saveCLActual(matchId) {
   var s1 = document.getElementById('cl_actual_s1_' + matchId).value;
   var s2 = document.getElementById('cl_actual_s2_' + matchId).value;
   if(s1 === '' || s2 === '' || isNaN(s1) || isNaN(s2)) { alert('Enter both scores'); return; }
-  if(!confirm('Save result?')) return;
+  /* Muse save no native confirm */
   db.ref('pl2627/cl_actuals/m' + matchId).set({ s1: parseInt(s1), s2: parseInt(s2) });
 }
 
@@ -2921,7 +2922,7 @@ function saveActual(matchId) {
   var s1 = document.getElementById('actual_s1_' + matchId).value;
   var s2 = document.getElementById('actual_s2_' + matchId).value;
   if(s1 === '' || s2 === '' || isNaN(s1) || isNaN(s2)) { alert('Enter both scores'); return; }
-  if(!confirm('Save result?')) return;
+  /* Muse save no native confirm */
   db.ref('pl2627/actuals/m' + matchId).set({ s1: parseInt(s1), s2: parseInt(s2) }, function(){ if(typeof settleAllStakes==='function') settleAllStakes(); if(typeof settleDuels==='function') settleDuels(); });
 }
 
@@ -3342,6 +3343,19 @@ function showTickerMsg() {
   typeChar();
 }
 
+
+function liveScoresHTML(){
+  var ls = state.liveScores || {}; var keys = Object.keys(ls).filter(function(k){ var x=ls[k]; return x && x.s1!==undefined && !(state.actuals && state.actuals[k]); });
+  if(!keys.length) return '';
+  var h='<div class="card"><h3 style="color:#e24b4a">&#128308; LIVE <span style="color:var(--muted);font-size:11px">provisional, updates about every 5 minutes</span></h3>';
+  keys.forEach(function(k){ var x=ls[k]; var m=PL_MATCHES.filter(function(mm){return 'm'+mm.id===k;})[0]; if(!m) return;
+    var pred=(state.predictions[currentPlayer]||{})[k]; var r=pred?calcPoints(pred,x):null;
+    h+='<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--border)"><span style="flex:1;text-align:right">'+m.home+'</span><b>'+x.s1+' - '+x.s2+'</b><span style="flex:1">'+m.away+'</span><span style="color:#e24b4a;font-size:12px">'+(x.minute||'')+"'</span></div>";
+    if(pred) h+='<div style="font-size:11px;color:var(--muted);text-align:center;padding:4px 0">Your pick '+pred.s1+'-'+pred.s2+(r?' &middot; +'+r.pts+' provisional':'')+'</div>';
+  });
+  return h+'</div>';
+}
+
 // ========== ENHANCED DASHBOARD ==========
 // Override renderDashboard with engagement features
 var _origRenderDashboard = renderDashboard;
@@ -3351,6 +3365,7 @@ renderDashboard = function() {
 
   // Header
   h += '<div class="header"><h2>&#128075; Hey, ' + currentPlayer + '</h2><span class="user-info" onclick="logout()">Log out</span></div>'; h += brkPlayerLinkBanner();
+  h += liveScoresHTML();
 
   // Login streak banner
   h += loginStreakHTML();
