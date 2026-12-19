@@ -2398,12 +2398,12 @@ function renderDashboard() {
   var nextMW = getMWMatches(currentMW);
   var firstMatch = nextMW[0];
   if(firstMatch && !isLocked(firstMatch)) {
-    var diff = getMatchTime(firstMatch) - Date.now();
+    var diff = getMatchTime(firstMatch) - 600000 - Date.now();
     var d = Math.floor(diff / 86400000);
     var hrs = Math.floor((diff % 86400000) / 3600000);
     var mins = Math.floor((diff % 3600000) / 60000);
     h += '<div class="deadline-banner">';
-    h += '<div class="dl-label">MATCHWEEK ' + currentMW + ' DEADLINE</div>';
+    h += '<div class="dl-label">MATCHWEEK ' + currentMW + ' PICKS LOCK IN</div>';
     h += '<div class="dl-time">' + d + 'd ' + hrs + 'h ' + mins + 'm</div>';
     h += '</div>';
   }
@@ -3512,12 +3512,12 @@ renderDashboard = function() {
   if(nextMW) {
     var mwMatches = getMWMatches(nextMW);
     var firstMatch = mwMatches[0];
-    var diff = getMatchTime(firstMatch) - Date.now();
+    var diff = getMatchTime(firstMatch) - 600000 - Date.now();
     var d = Math.floor(diff / 86400000);
     var hrs = Math.floor((diff % 86400000) / 3600000);
     var mins = Math.floor((diff % 3600000) / 60000);
     h += '<div class="deadline-banner">';
-    h += '<div class="dl-label">MATCHWEEK ' + nextMW + ' DEADLINE</div>';
+    h += '<div class="dl-label">MATCHWEEK ' + nextMW + ' PICKS LOCK IN</div>';
     h += '<div class="dl-time">' + d + 'd ' + hrs + 'h ' + mins + 'm</div>';
     h += '<div style="font-size:11px;color:var(--muted);margin-top:4px;cursor:pointer" onclick="currentMW=' + nextMW + ';switchTab(\x27predict\x27)">Predict now &#8594;</div>';
     h += '</div>';
