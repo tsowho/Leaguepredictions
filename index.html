@@ -3792,7 +3792,9 @@ var chatReplyTo=null;
 window.setChatReply=function(key){ var m=chatMessages.filter(function(x){return x.key===key;})[0]; if(!m) return; chatReplyTo={key:key,name:m.name,text:(m.text||'').slice(0,80)}; var inp=document.getElementById('floatingChatInput'); if(inp){inp.placeholder='Reply to '+m.name+'...'; inp.focus();} renderFloatingChat(); };
 window.clearChatReply=function(){ chatReplyTo=null; var inp=document.getElementById('floatingChatInput'); if(inp) inp.placeholder='Type a message...'; renderFloatingChat(); };
 window.deleteChatMsg=function(key){ if(currentPlayer!==ADMIN && currentPlayer!=='Muse') return; if(!confirm('Delete this message?')) return; db.ref('pl2627/chat/'+key).remove(); };
-window.reactChat=function(key,emoji){ if(!currentPlayer) return; var ref=db.ref('pl2627/chat/'+key+'/reactions/'+emoji+'/'+currentPlayer); ref.once('value').then(function(snap){ if(snap.exists()) ref.remove(); else ref.set(true); }); };
+var chatEmojiOpen=null;
+window.toggleEmojiPicker=function(key){ chatEmojiOpen=(chatEmojiOpen===key?null:key); renderFloatingChat(); };
+window.reactChat=function(key,emoji){ chatEmojiOpen=null; if(!currentPlayer) return; var ref=db.ref('pl2627/chat/'+key+'/reactions/'+emoji+'/'+currentPlayer); ref.once('value').then(function(snap){ if(snap.exists()) ref.remove(); else ref.set(true); }); };
 function renderFloatingChat() {
   var el = document.getElementById('floatingChatMsgs');
   if(!el) return;
@@ -3801,7 +3803,7 @@ function renderFloatingChat() {
     return;
   }
   var h = '';
-  if(chatReplyTo) h+='<div style="font-size:11px;color:var(--muted);padding:6px;border:1px solid var(--border);border-radius:8px">Replying to '+escapeHtml(chatReplyTo.name)+': '+escapeHtml(chatReplyTo.text)+' <button onclick="clearChatReply()" style="float:right;background:none;border:none;color:#e24b4a;cursor:pointer">x</button></div>';
+  if(chatReplyTo) h+='<div style="font-size:11px;color:var(--muted);padding:6px;border:1px solid var(--border);border-radius:8px">Replying to '+escapeHtml(chatReplyTo.name)+' <button onclick="clearChatReply()" style="float:right;background:none;border:none;color:#e24b4a;cursor:pointer">x</button></div>';
   chatMessages.forEach(function(msg) {
     var isMe = msg.name === currentPlayer;
     var time = new Date(msg.ts);
@@ -3810,13 +3812,13 @@ function renderFloatingChat() {
     h += '<div style="flex-shrink:0;width:28px;height:28px;border-radius:50%;background:' + (isMe ? 'var(--accent)' : 'var(--border)') + ';display:flex;align-items:center;justify-content:center;font-size:12px">' + (msg.name||'?').charAt(0).toUpperCase() + '</div>';
     h += '<div style="max-width:75%;padding:6px 10px;border-radius:10px;background:' + (isMe ? 'var(--accent)' : 'rgba(255,255,255,0.05)') + ';' + (isMe ? 'color:#fff;border-bottom-right-radius:3px' : 'border-bottom-left-radius:3px') + '">';
     h += '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:10px;font-weight:600;margin-bottom:1px;' + (isMe ? 'color:rgba(255,255,255,0.7)' : 'color:var(--accent)') + '"><span>' + escapeHtml(msg.name) + '</span><button title="Reply" onclick="setChatReply(\''+msg.key+'\')" style="background:none;border:none;color:inherit;cursor:pointer;font-size:14px;line-height:1;padding:0">\u21A9</button></div>';
-    if(msg.replyTo) h += '<div style="font-size:11px;opacity:.75;border-left:3px solid var(--accent);padding:2px 6px;margin-bottom:4px">' + escapeHtml(msg.replyTo.name||'') + ': ' + escapeHtml(msg.replyTo.text||'') + '</div>';
+    if(msg.replyTo) h += '<div style="font-size:11px;opacity:.85;margin-bottom:4px">\u21A9 Replying to ' + escapeHtml(msg.replyTo.name||'') + '</div>';
     h += '<div style="font-size:13px;word-break:break-word">' + escapeHtml(msg.text) + '</div>';
     var reacts=msg.reactions||{}; var rhtml=''; Object.keys(reacts).forEach(function(e){ var c=Object.keys(reacts[e]||{}).length; if(c) rhtml+='<span style="background:rgba(255,255,255,.08);border-radius:999px;padding:1px 6px;margin-right:4px;font-size:11px">'+e+' '+c+'</span>'; });
     if(rhtml) h+='<div style="margin-top:4px">'+rhtml+'</div>';
-    h += '<div style="margin-top:4px;font-size:11px">';
-    ['❤️','😂','🔥','👍'].forEach(function(e){ h+='<button onclick="reactChat(\''+msg.key+'\',\''+e+'\')" style="background:none;border:none;cursor:pointer">'+e+'</button>'; });
-    if(currentPlayer===ADMIN || currentPlayer==='Muse') h+='<button onclick="deleteChatMsg(\''+msg.key+'\')" style="background:none;border:none;color:#e24b4a;cursor:pointer">Delete</button>';
+    h += '<div style="margin-top:4px;font-size:11px;position:relative"><button title="React" onclick="toggleEmojiPicker(\''+msg.key+'\')" style="background:none;border:none;cursor:pointer;font-size:14px">😀</button>';
+    if(chatEmojiOpen===msg.key){ h+='<span style="display:inline-flex;gap:2px;background:var(--card);border:1px solid var(--border);border-radius:999px;padding:3px 8px;margin-left:4px;box-shadow:0 4px 14px rgba(0,0,0,.35)">'; ['❤️','😂','🔥','👍','😱','🙏'].forEach(function(e){ h+='<button onclick="reactChat(\''+msg.key+'\',\''+e+'\')" style="background:none;border:none;cursor:pointer;font-size:16px">'+e+'</button>'; }); h+='</span>'; }
+    if(currentPlayer===ADMIN || currentPlayer==='Muse') h+='<button onclick="deleteChatMsg(\''+msg.key+'\')" style="background:none;border:none;color:#e24b4a;cursor:pointer" title="Delete">🗑️</button>';
     h += '</div>';
     h += '<div style="font-size:9px;margin-top:2px;' + (isMe ? 'color:rgba(255,255,255,0.4)' : 'color:var(--muted)') + '">' + timeStr + '</div>';
     h += '</div></div>';
