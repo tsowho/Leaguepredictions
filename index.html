@@ -3586,7 +3586,7 @@ renderDashboard = function() {
       if(hh.total > 0) {
         var pct1 = Math.round((hh.w1 / hh.total) * 100);
         var pctT = Math.round((hh.ties / hh.total) * 100);
-        var pct2 = 100 - pct1 - pctT;
+        var pct2 = Math.max(0, 100 - pct1 - pctT);
         h += '<div style="display:flex;height:8px;border-radius:4px;overflow:hidden">';
         h += '<div style="width:' + pct1 + '%;background:#1d9e75"></div>';
         h += '<div style="width:' + pctT + '%;background:var(--border)"></div>';
