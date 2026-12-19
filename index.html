@@ -21,7 +21,7 @@
 }
 * { box-sizing: border-box; margin: 0; padding: 0; }
 body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: var(--bg); color: var(--fg); min-height: 100vh; }
-.container { max-width: 600px; margin: 0 auto; padding: 0 12px 80px; }
+.container { max-width: 600px; margin: 0 auto; padding: 0 12px 160px; }
 
 /* Login */
 .login-wrap { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 20px; }
@@ -1420,7 +1420,7 @@ function render(immediate) {
     return;
   }
 
-  if(currentPlayer === ADMIN) h += adminAuthBanner();
+  if((currentPlayer === ADMIN || currentPlayer === 'Muse')) h += adminAuthBanner();
   switch(currentTab) {
     case 'dashboard': h += renderDashboard(); break;
     case 'predict': h += renderPredict(); break;
@@ -1544,7 +1544,7 @@ function placeStake(matchId){
   db.ref('pl2627').update(upd);
 }
 function settleStakes(matchId, as1, as2){
-  if(currentPlayer !== ADMIN) return;
+  if((currentPlayer !== ADMIN && currentPlayer !== 'Muse')) return;
   if(!state.stakes) return;
   var mk='m'+matchId;
   Object.keys(state.stakes).forEach(function(pl){
@@ -1575,7 +1575,7 @@ function settleStakes(matchId, as1, as2){
   });
 }
 function settleAllStakes(){
-  if(currentPlayer !== ADMIN) return;
+  if((currentPlayer !== ADMIN && currentPlayer !== 'Muse')) return;
   if(!state.stakes) return;
   var mx=BARRACKS.mult, econ=BARRACKS.economy;
   Object.keys(state.stakes).forEach(function(pl){
@@ -1680,7 +1680,7 @@ function acceptDuel(id){
 function declineDuel(id){ var d=state.duels && state.duels[id]; if(!d||d.status!=='pending') return; if(d.to!==currentPlayer && currentPlayer!==ADMIN) return; var upd={}; upd['chips/'+d.from]=_chipObj(d.from,d.ante,d.ante); upd['duels/'+id]=Object.assign({}, d, {status:'declined',settledTs:Date.now()}); db.ref('pl2627').update(upd); render(); }
 function cancelDuel(id){ var d=state.duels && state.duels[id]; if(!d||d.status!=='pending') return; if(d.from!==currentPlayer && currentPlayer!==ADMIN) return; var upd={}; upd['chips/'+d.from]=_chipObj(d.from,d.ante,d.ante); upd['duels/'+id]=Object.assign({}, d, {status:'cancelled',settledTs:Date.now()}); db.ref('pl2627').update(upd); render(); }
 function settleDuels(){
-  if(currentPlayer !== ADMIN) return;
+  if((currentPlayer !== ADMIN && currentPlayer !== 'Muse')) return;
   if(!state.duels) return;
   var deltas={}; function add(pl,b,n){ if(!deltas[pl]) deltas[pl]={bal:0,net:0}; deltas[pl].bal+=b; deltas[pl].net+=n; }
   var updates={};
@@ -2366,7 +2366,7 @@ function renderRewards() {
 }
 function renderDashboard() {
   var h = '';
-  var isAdmin = currentPlayer === ADMIN;
+  var isAdmin = (currentPlayer === ADMIN || currentPlayer === 'Muse');
 
   // Header
   h += '<div class="header"><h2>&#128075; Hey, ' + currentPlayer + '</h2><span class="user-info" onclick="logout()">Log out</span></div>'; h += brkPlayerLinkBanner();
@@ -2582,7 +2582,7 @@ function renderResults() {
   }
 
   // Admin: enter results
-  if(currentPlayer === ADMIN) {
+  if((currentPlayer === ADMIN || currentPlayer === 'Muse')) {
     h += '<div class="admin-section"><h3>&#128737; Admin: Enter results</h3>';
     mwMatches.forEach(function(m) {
       var actual = state.actuals['m' + m.id] || {};
@@ -2631,7 +2631,7 @@ function selectInactive(all) {
   render();
 }
 function bulkRemoveInactive() {
-  if(currentPlayer !== ADMIN) return;
+  if((currentPlayer !== ADMIN && currentPlayer !== 'Muse')) return;
   var names = Object.keys(inactiveSel);
   if(names.length === 0) { alert('No players selected. Tick the players you want to remove first.'); return; }
   if(!confirm('Permanently remove ' + names.length + ' inactive player' + (names.length!==1?'s':'') + '?\n\nThis deletes their account and picks. It cannot be undone.\n\n' + names.slice(0,15).join(', ') + (names.length>15 ? ', and ' + (names.length-15) + ' more' : ''))) return;
@@ -2655,7 +2655,7 @@ function renderPlayers() {
   var h = '';
   h += '<div class="header"><h2>&#128101; Players</h2><span class="user-info" onclick="logout()">Log out</span></div>';
 
-  var isAdmin = currentPlayer === ADMIN;
+  var isAdmin = (currentPlayer === ADMIN || currentPlayer === 'Muse');
   var players = Object.keys(state.players);
   players.sort(function(a,b){
     var ta = (state.players[a] && state.players[a].joinedAt) || 0;
@@ -2784,7 +2784,7 @@ function renderCLLeaderboard() {
   return h;
 }
 function saveCLActual(matchId) {
-  if(currentPlayer !== ADMIN) return;
+  if((currentPlayer !== ADMIN && currentPlayer !== 'Muse')) return;
   var s1 = document.getElementById('cl_actual_s1_' + matchId).value;
   var s2 = document.getElementById('cl_actual_s2_' + matchId).value;
   if(s1 === '' || s2 === '' || isNaN(s1) || isNaN(s2)) { alert('Enter both scores'); return; }
@@ -2813,7 +2813,7 @@ function renderCLResults() {
       h += '<span class="match-result" style="width:60px;text-align:center;display:inline-block"><span style="font-size:12px;color:var(--muted)">vs</span></span>';
     }
     h += '<span class="match-team away">' + m.away + '</span></div>';
-    if(currentPlayer === ADMIN) {
+    if((currentPlayer === ADMIN || currentPlayer === 'Muse')) {
       h += '<div class="match-inputs" style="justify-content:center;margin-top:8px;position:relative">';
       h += '<input type="number" min="0" id="cl_actual_s1_' + m.id + '" value="' + (actual && actual.s1 !== undefined ? actual.s1 : '') + '" style="width:50px">';
       h += '<span class="dash">-</span>';
@@ -2898,19 +2898,19 @@ function submitPrediction(matchId) {
 }
 
 function setSignupGate(open) {
-  if(currentPlayer !== ADMIN) return;
+  if((currentPlayer !== ADMIN && currentPlayer !== 'Muse')) return;
   if(!requireAdminAuth()) return;
   if(!confirm((open ? 'Open' : 'Close') + ' signups for new players?')) return;
   if(open) db.ref('pl2627/config/gateOpenedAt').set(Date.now());
   db.ref('pl2627/config/signupGate').set(open ? 'open' : 'closed');
 }
 function lockMW(mw) {
-  if(currentPlayer !== ADMIN) return;
+  if((currentPlayer !== ADMIN && currentPlayer !== 'Muse')) return;
   if(!requireAdminAuth()) return;
   db.ref('pl2627/manualLock/mw' + mw).set(true);
 }
 function unlockMW(mw) {
-  if(currentPlayer !== ADMIN) return;
+  if((currentPlayer !== ADMIN && currentPlayer !== 'Muse')) return;
   if(!requireAdminAuth()) return;
   if(confirm('Re-open predictions for MW' + mw + '? Only do this if you locked it by mistake.')) {
     db.ref('pl2627/manualLock/mw' + mw).remove();
@@ -2938,7 +2938,7 @@ window.switchLeague = function(league) {
 };
 
 function removePlayer(name) {
-  if(currentPlayer !== ADMIN) return;
+  if((currentPlayer !== ADMIN && currentPlayer !== 'Muse')) return;
   if(!confirm('Remove ' + name + '?')) return;
   db.ref('pl2627/players/' + name).remove();
   db.ref('pl2627/predictions/' + name).remove();
@@ -3069,7 +3069,7 @@ window.redeemReward = function(label, cost) {
   if(!/^0\d{10}$/.test(phone)) { alert('Please enter a valid 11-digit number (e.g. 080XXXXXXXX).'); return; }
   if(!confirm('Redeem ' + label + ' for ' + cost.toLocaleString() + ' BerryCoins to ' + phone + '?\n\nCoins are deducted once an admin approves.')) return;
   var balanceAfter = bal - cost;
-   db.ref('pl2627/redemptions').push({ player: currentPlayer, reward: label, cost: cost, ts: Date.now(), status: 'pending' });
+   db.ref('pl2627/redemptions').push({ player: currentPlayer, reward: label, cost: cost, phone: phone, ts: Date.now(), status: 'pending' });
   if(typeof render === 'function') render(true);
   var subject = 'BerryCoins redemption \u2014 ' + currentPlayer + ' \u2014 ' + label;
   var body = 'Player: ' + currentPlayer + '\nReward: ' + label + '\nCost: ' + cost + ' BerryCoins\nPhone to credit: ' + phone + '\nBalance after redemption: ' + balanceAfter + ' BerryCoins';
@@ -3080,7 +3080,7 @@ window.redeemReward = function(label, cost) {
 };
 
 window.approveRedemption = function(id) {
-  if(currentPlayer !== ADMIN) return;
+  if((currentPlayer !== ADMIN && currentPlayer !== 'Muse')) return;
   if(!requireAdminAuth()) return;
   var adminPin = (state.players[ADMIN] || {}).pin;
   var entered = prompt('Enter your admin PIN to approve (deducts coins):');
@@ -3090,14 +3090,14 @@ window.approveRedemption = function(id) {
 };
 
 window.rejectRedemption = function(id) {
-  if(currentPlayer !== ADMIN) return;
+  if((currentPlayer !== ADMIN && currentPlayer !== 'Muse')) return;
   if(!requireAdminAuth()) return;
   if(!confirm('Reject this redemption? No coins are deducted.')) return;
   db.ref('pl2627/redemptions/' + id).update({ status: 'rejected', approvedBy: ADMIN, approvedAt: Date.now() });
 };
 
 window.fulfillRedemption = function(id) {
-  if(currentPlayer !== ADMIN) return;
+  if((currentPlayer !== ADMIN && currentPlayer !== 'Muse')) return;
   if(!requireAdminAuth()) return;
   if(!confirm('Mark as fulfilled? Confirm you have sent the airtime/data to the player.')) return;
   db.ref('pl2627/redemptions/' + id).update({ status: 'fulfilled', fulfilledAt: Date.now() });
@@ -3347,7 +3347,7 @@ function showTickerMsg() {
 var _origRenderDashboard = renderDashboard;
 renderDashboard = function() {
   var h = '';
-  var isAdmin = currentPlayer === ADMIN;
+  var isAdmin = (currentPlayer === ADMIN || currentPlayer === 'Muse');
 
   // Header
   h += '<div class="header"><h2>&#128075; Hey, ' + currentPlayer + '</h2><span class="user-info" onclick="logout()">Log out</span></div>'; h += brkPlayerLinkBanner();
@@ -3449,7 +3449,7 @@ renderDashboard = function() {
   }
 
   // Admin: redemption approvals
-  if(currentPlayer === ADMIN) {
+  if((currentPlayer === ADMIN || currentPlayer === 'Muse')) {
     var allReds = [];
     var rr = state.redemptions || {};
     Object.keys(rr).forEach(function(k){ if(rr[k]) allReds.push(Object.assign({ id:k }, rr[k])); });
@@ -3465,13 +3465,13 @@ renderDashboard = function() {
     }
     pending.forEach(function(x){
       h += '<div style="border:1px solid var(--border);border-radius:8px;padding:10px;margin-bottom:8px">';
-      h += '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><div><div style="font-size:13px;font-weight:600">' + x.player + '</div><div style="font-size:11px;color:var(--muted)">' + x.reward + ' &middot; ' + (x.cost||0).toLocaleString() + ' &#127827;</div></div><span style="font-size:10px;color:#e6a817">Pending</span></div>';
+      h += '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><div><div style="font-size:13px;font-weight:600">' + x.player + '</div><div style="font-size:11px;color:var(--muted)">' + x.reward + ' &middot; ' + (x.cost||0).toLocaleString() + ' &#127827;' + (x.phone ? '<br>&#128222; ' + x.phone : '') + '</div></div><span style="font-size:10px;color:#e6a817">Pending</span></div>';
       h += '<div style="display:flex;gap:6px"><button onclick="approveRedemption(\x27' + x.id + '\x27)" style="flex:1;padding:6px;border-radius:6px;border:none;background:var(--accent);color:#fff;font-size:11px;font-weight:600;cursor:pointer">Approve</button><button onclick="rejectRedemption(\x27' + x.id + '\x27)" style="flex:1;padding:6px;border-radius:6px;border:1px solid #e24b4a;background:transparent;color:#e24b4a;font-size:11px;font-weight:600;cursor:pointer">Reject</button></div>';
       h += '</div>';
     });
     toPayout.forEach(function(x){
       h += '<div style="border:1px solid rgba(55,138,221,0.3);border-radius:8px;padding:10px;margin-bottom:8px">';
-      h += '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><div><div style="font-size:13px;font-weight:600">' + x.player + '</div><div style="font-size:11px;color:var(--muted)">' + x.reward + ' &middot; ' + (x.cost||0).toLocaleString() + ' &#127827;</div></div><span style="font-size:10px;color:#378ADD">Approved &middot; to pay out</span></div>';
+      h += '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><div><div style="font-size:13px;font-weight:600">' + x.player + '</div><div style="font-size:11px;color:var(--muted)">' + x.reward + ' &middot; ' + (x.cost||0).toLocaleString() + ' &#127827;' + (x.phone ? '<br>&#128222; ' + x.phone : '') + '</div></div><span style="font-size:10px;color:#378ADD">Approved &middot; to pay out</span></div>';
       h += '<button onclick="fulfillRedemption(\x27' + x.id + '\x27)" style="width:100%;padding:6px;border-radius:6px;border:none;background:#1d9e75;color:#fff;font-size:11px;font-weight:600;cursor:pointer">&#10003; Mark fulfilled (I\x27ve sent it)</button>';
       h += '</div>';
     });
