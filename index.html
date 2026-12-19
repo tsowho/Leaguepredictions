@@ -3826,7 +3826,7 @@ function renderFloatingChat(keepScroll) {
     h += '</div></div>';
   });
   el.innerHTML = h;
-  if(keepScroll && _prevScroll!==null && !_wasBottom) el.scrollTop=_prevScroll; else if(_wasBottom || !keepScroll) el.scrollTop=el.scrollHeight; else el.scrollTop=_prevScroll;
+  if(_wasBottom) el.scrollTop=el.scrollHeight; else if(_prevScroll!==null) el.scrollTop=_prevScroll;
 }
 
 function updateChatBadge() {
