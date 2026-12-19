@@ -383,6 +383,7 @@ body.theme-light .match-inputs input { background:#eef2f6; }
 <div class="chat-panel" id="chatPanel">
 <div class="chat-panel-hdr"><h3>&#128172; Chat</h3><button class="chat-panel-close" onclick="toggleChatPanel()">&times;</button></div>
 <div id="floatingChatMsgs" style="flex:1;overflow-y:auto;padding:10px 14px;display:flex;flex-direction:column;gap:6px;max-height:320px"></div>
+<div style="padding:8px 14px 0"><button onclick="shareMyPick()" style="width:100%;padding:7px;border-radius:8px;border:1px solid var(--border);background:rgba(29,158,117,.15);color:var(--fg);font-weight:700;cursor:pointer">⚽ Share my pick</button></div>
 <div style="display:flex;gap:6px;padding:10px 14px;border-top:1px solid var(--border)">
 <input type="text" id="floatingChatInput" placeholder="Type a message..." style="flex:1;padding:8px 10px;border-radius:8px;border:1px solid var(--border);background:var(--input-bg);color:var(--fg);font-size:13px" maxlength="300" onkeydown="if(event.key==='Enter')sendFloatingChat()" />
 <button class="btn-save" onclick="sendFloatingChat()" style="margin-left:0">Send</button>
@@ -3838,6 +3839,17 @@ function updateChatBadge() {
   if(unread > 0) { badge.textContent = unread > 99 ? '99+' : unread; badge.style.display = ''; }
   else { badge.style.display = 'none'; }
 }
+
+
+window.shareMyPick=function(){
+  if(!currentPlayer) return;
+  var mw=currentMW; var ms=getMWMatches(mw); var preds=(state.predictions&&state.predictions[currentPlayer])||{};
+  var lines=ms.filter(function(m){var pr=preds['m'+m.id]; return pr&&pr.s1!==undefined&&pr.s2!==undefined;}).map(function(m){var pr=preds['m'+m.id]; return m.home+' '+pr.s1+'-'+pr.s2+' '+m.away;});
+  if(!lines.length){ alert('No picks saved for MW'+mw+' yet. Predict first, then share.'); return; }
+  var text='⚽ My MW'+mw+' picks: '+lines.join(' · ');
+  if(text.length>300) text=text.slice(0,297)+'...';
+  db.ref('pl2627/chat').push({name:currentPlayer,text:text,ts:firebase.database.ServerValue.TIMESTAMP});
+};
 
 window.sendFloatingChat = function() {
   var input = document.getElementById('floatingChatInput');
