@@ -3548,7 +3548,7 @@ renderDashboard = function() {
     lb.slice(0, 5).forEach(function(p, i) {
       var posClass = i === 0 ? 'gold' : i === 1 ? 'silver' : i === 2 ? 'bronze' : '';
       var isMe = p.name === currentPlayer;
-      h += '<div class="lb-card' + (isMe ? ' lb-me' : '') + '"><span class="lb-pos ' + posClass + '">' + (i + 1) + '</span>';
+      h += '<div class="lb-card' + (isMe ? ' lb-me' : '') + '"><span class="lb-pos ' + posClass + '">' + (i===0?'🥇':i===1?'🥈':i===2?'🥉':(i+1)) + '</span>';
       h += '<span class="lb-name">' + p.name + (isMe ? '<span class="lb-you">you</span>' : '') + streakBadge(p.name) + googleLinkedBadge(p.name) + '</span>';
       h += '<span class="lb-dual"><div class="lb-pts-main">' + p.total + ' pts</div><div class="lb-coins">&#127827; ' + Math.max(0, getBerryCoins(p.name)) + '</div></span></div>';
     });
