@@ -3877,6 +3877,9 @@ renderDashboard = function() {
 
   // Header
   h += '<div class="header"><h2>&#128075; Hey, ' + currentPlayer + '</h2><span class="user-info" onclick="logout()">Log out</span></div>'; h += brkPlayerLinkBanner();
+
+  // My socials (private, admins only elsewhere) - at the top at Tega request 20 Dec 2026
+  h += brkSocialsCard();
   h += liveScoresHTML();
 
   // Next matchweek deadline
