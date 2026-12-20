@@ -1219,6 +1219,36 @@ function linkGoogleInApp(){
     });
   }).catch(function(err){ var e=document.getElementById('linkGErr'); if(e) e.textContent=gSignInHelp(err); });
 }
+function brkSocialsCard(){
+  if(!currentPlayer) return '';
+  var p=state.players[currentPlayer]||{};
+  var tg=p.telegram||''; var dc=p.discord||'';
+  var inp='width:100%;box-sizing:border-box;padding:9px 11px;border-radius:8px;border:1px solid var(--border);background:var(--input-bg,#0c141b);color:var(--fg);font-size:13px;margin-bottom:8px';
+  var h='<div class="card">';
+  h+='<div style="font-weight:700;margin-bottom:6px">&#128101; My socials</div>';
+  h+='<div style="font-size:12px;color:var(--muted);margin-bottom:10px">Add your Telegram and Discord usernames so Captain Baba and Muse can find you across the Berry community. Only the admins can see these.</div>';
+  h+='<div style="font-size:12px;color:var(--muted);margin-bottom:4px">Telegram username</div>';
+  h+='<input id="socTelegram" placeholder="@yourname" autocomplete="off" value="'+escapeHtml(tg)+'" style="'+inp+'">';
+  h+='<div style="font-size:12px;color:var(--muted);margin-bottom:4px">Discord username</div>';
+  h+='<input id="socDiscord" placeholder="Discord username" autocomplete="off" value="'+escapeHtml(dc)+'" style="'+inp+'">';
+  h+='<button onclick="saveSocials()" style="width:100%;background:var(--accent);color:#fff;border:none;border-radius:8px;padding:10px;font-weight:700;font-size:13px;cursor:pointer">Save</button>';
+  h+='<div id="socMsg" style="font-size:12px;margin-top:8px"></div>';
+  h+='</div>';
+  return h;
+}
+function saveSocials(){
+  if(!currentPlayer) return;
+  var tEl=document.getElementById('socTelegram'); var dEl=document.getElementById('socDiscord'); var m=document.getElementById('socMsg');
+  var tg=tEl?tEl.value.trim():''; if(tg.charAt(0)==='@') tg=tg.slice(1).trim();
+  var dc=dEl?dEl.value.trim():'';
+  var done=0, failed=false;
+  function fin(err){
+    if(err){ failed=true; if(m){ m.style.color='#e2706e'; m.textContent='Could not save: '+err.message; } return; }
+    done++; if(done===2 && !failed && m){ m.style.color='#2fd39b'; m.textContent='Saved.'; }
+  }
+  db.ref('pl2627/players/'+currentPlayer+'/telegram').set(tg===''?null:tg, fin);
+  db.ref('pl2627/players/'+currentPlayer+'/discord').set(dc===''?null:dc, fin);
+}
 function forceReloginAll(){
   if(currentPlayer!==ADMIN) return;
   if(!requireAdminAuth()) return;
@@ -2025,6 +2055,14 @@ function brkLedgerPanel(){
   h+='<div style="flex:1;text-align:center;background:#0c141b;border:1px solid var(--border);border-radius:10px;padding:10px 4px"><div style="font-size:11px;color:var(--muted)">BERRYCOINS</div><div style="font-size:17px;font-weight:800;color:#fff">'+coins+'</div></div>';
   h+='<div style="flex:1;text-align:center;background:#0c141b;border:1px solid var(--border);border-radius:10px;padding:10px 4px"><div style="font-size:11px;color:var(--muted)">CHIPS</div><div style="font-size:17px;font-weight:800;color:#fff">'+chips+'</div></div>';
   h+='</div>';
+  var prec=state.players[name]||{};
+  if(prec.telegram || prec.discord){
+    h+='<div style="font-size:12px;color:var(--muted);margin-bottom:12px">';
+    if(prec.telegram) h+='Telegram: <b style="color:#fff">@'+escapeHtml(prec.telegram)+'</b>';
+    if(prec.telegram && prec.discord) h+=' &#183; ';
+    if(prec.discord) h+='Discord: <b style="color:#fff">'+escapeHtml(prec.discord)+'</b>';
+    h+='</div>';
+  }
   var tabs=[['points','Points'],['coins','Coins'],['chips','Chips']];
   h+='<div style="display:flex;gap:6px;margin-bottom:10px">';
   tabs.forEach(function(t){
@@ -2728,6 +2766,9 @@ function renderDashboard() {
 
   // Player count
   h += '<div class="card" style="text-align:center"><div style="font-size:28px;margin-bottom:4px">&#128101;</div><div style="font-size:14px">' + Object.keys(state.players).length + ' players joined</div><div style="font-size:12px;color:var(--muted);margin-top:4px">Share: berrypredictions.com</div></div>';
+
+  // My socials (private, admins only elsewhere)
+  h += brkSocialsCard();
 
   return h;
 }
