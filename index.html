@@ -1220,7 +1220,15 @@ function linkGoogleInApp(){
   }).catch(function(err){ var e=document.getElementById('linkGErr'); if(e) e.textContent=gSignInHelp(err); });
 }
 var _socEdit=false;
-function socStartEdit(){ _socEdit=true; render(); }
+var _socOpen=null;
+function socStartEdit(){ _socEdit=true; _socOpen=true; render(); }
+function socToggle(){
+  var p=state.players[currentPlayer]||{};
+  var hasSaved=((p.telegram||'')!==''||(p.discord||'')!=='');
+  var editing=_socEdit||!hasSaved;
+  var cur=(_socOpen!==null)?_socOpen:editing;
+  _socOpen=!cur; render();
+}
 function brkSocialsCard(){
   if(!currentPlayer) return '';
   var p=state.players[currentPlayer]||{};
@@ -1229,8 +1237,10 @@ function brkSocialsCard(){
   var editing=_socEdit||!hasSaved;
   var inp='width:100%;box-sizing:border-box;padding:9px 11px;border-radius:8px;border:1px solid var(--border);background:var(--input-bg,#0c141b);color:var(--fg);font-size:13px;margin-bottom:8px';
   var inpOff=inp+';opacity:0.55';
+  var open=(_socOpen!==null)?_socOpen:editing;
   var h='<div class="card">';
-  h+='<div style="font-weight:700;margin-bottom:10px">&#128101; My socials</div>';
+  h+='<div onclick="socToggle()" style="display:flex;justify-content:space-between;align-items:center;font-weight:700;cursor:pointer;'+(open?'margin-bottom:10px':'')+'"><span>&#128101; My socials</span><span style="color:var(--muted);font-size:13px">'+(open?'&#9662;':'&#9656;')+'</span></div>';
+  if(open){
   h+='<div style="font-size:12px;color:var(--muted);margin-bottom:4px">Telegram username</div>';
   if(editing) h+='<input id="socTelegram" placeholder="@yourname" autocomplete="off" value="'+escapeHtml(tg)+'" style="'+inp+'">';
   else h+='<input id="socTelegram" disabled value="'+(tg?'****':'')+'" placeholder="Not saved" style="'+inpOff+'">';
@@ -1241,6 +1251,7 @@ function brkSocialsCard(){
   else h+='<button onclick="socStartEdit()" style="width:100%;background:transparent;color:var(--fg);border:1px solid var(--border);border-radius:8px;padding:10px;font-weight:700;font-size:13px;cursor:pointer">Change</button>';
   h+='<div style="font-size:12px;color:var(--muted);margin-top:8px">Optional. This information is only visible to you.</div>';
   h+='<div id="socMsg" style="font-size:12px;margin-top:8px"></div>';
+  }
   h+='</div>';
   return h;
 }
