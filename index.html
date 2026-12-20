@@ -2315,7 +2315,7 @@ function adminEnlist(){
     if(snap.val()){ out.innerHTML='<span style="color:#e2706e;font-size:12px">That callsign is already taken.</span>'; return; }
     db.ref('pl2627/players/'+name).set({ pin:pin, joinedAt:Date.now() },function(werr){
       if(werr){ out.innerHTML='<span style="color:#e2706e;font-size:12px">Could not create: '+escapeHtml(werr.message)+'</span>'; return; }
-      var msg='Welcome to Berry Predictions, soldier \ud83e\udee1\nYour callsign: '+name+'\nYour PIN: '+pin+'\n\nHow to get in:\n1. Open https://tsowho.github.io/Leaguepredictions in Chrome or Safari (not inside Telegram).\n2. Tap Log in, then enter your callsign and PIN.\n3. Tap Secure your account and link Google so you never need the PIN again.\n\nSee you on the leaderboard.';
+      var msg='Welcome to Berry Predictions, soldier \ud83e\udee1\nYour callsign: '+name+'\nYour PIN: '+pin+'\n\nHow to get in:\n1. Open https://berrypredictions.com/ in Chrome or Safari (not inside Telegram).\n2. Tap Log in, then enter your callsign and PIN.\n3. Tap Secure your account and link Google so you never need the PIN again.\n\nSee you on the leaderboard.';
       window._enlistMsg=msg;
       var safe=msg.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/\n/g,'<br>');
       out.innerHTML='<div style="background:#0a0f16;border:1px solid #2fd39b;border-radius:8px;padding:10px;font-size:12px;color:#d6e4d6;line-height:1.5">'+safe+'</div>'
@@ -2663,7 +2663,7 @@ function renderDashboard() {
   h += '</div>';
 
   // Player count
-  h += '<div class="card" style="text-align:center"><div style="font-size:28px;margin-bottom:4px">&#128101;</div><div style="font-size:14px">' + Object.keys(state.players).length + ' players joined</div><div style="font-size:12px;color:var(--muted);margin-top:4px">Share: tsowho.github.io/Leaguepredictions</div></div>';
+  h += '<div class="card" style="text-align:center"><div style="font-size:28px;margin-bottom:4px">&#128101;</div><div style="font-size:14px">' + Object.keys(state.players).length + ' players joined</div><div style="font-size:12px;color:var(--muted);margin-top:4px">Share: berrypredictions.com</div></div>';
 
   return h;
 }
@@ -3858,7 +3858,7 @@ renderDashboard = function() {
   }
 
   // Player count
-  h += '<div class="card" style="text-align:center"><div style="font-size:28px;margin-bottom:4px">&#128101;</div><div style="font-size:14px">' + Object.keys(state.players).length + ' players joined</div><div style="font-size:12px;color:var(--muted);margin-top:4px">Share: tsowho.github.io/Leaguepredictions</div></div>';
+  h += '<div class="card" style="text-align:center"><div style="font-size:28px;margin-bottom:4px">&#128101;</div><div style="font-size:14px">' + Object.keys(state.players).length + ' players joined</div><div style="font-size:12px;color:var(--muted);margin-top:4px">Share: berrypredictions.com</div></div>';
 
   return h;
 };
