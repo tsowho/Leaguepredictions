@@ -1026,7 +1026,7 @@ stateRef.child('chips').on('value', function(snap) { state.chips = snap.val() ||
 stateRef.child('stakes').on('value', function(snap) { state.stakes = snap.val() || {}; if(currentPlayer) render(); });
 stateRef.child('duels').on('value', function(snap) { state.duels = snap.val() || {}; if(currentPlayer) render(); });
 stateRef.child('coinAwards').on('value', function(snap) { state.coinAwards = snap.val() || {}; if(currentPlayer) render(); });
-stateRef.child('liveScores').on('value', function(snap) { state.liveScores = snap.val() || {}; if(currentPlayer) render(); });
+stateRef.child('liveScores').on('value', function(snap) { var v = snap.val() || {}; var j = JSON.stringify(v); if(j !== window._lastLiveJson) { window._lastLiveJson = j; window._lastLiveAt = Date.now(); } state.liveScores = v; if(currentPlayer) render(); });
 stateRef.child('presence').on('value', function(snap){ state.presence=snap.val()||{}; if(typeof renderChatMeta==='function') renderChatMeta(); });
 stateRef.child('typing').on('value', function(snap){ state.typing=snap.val()||{}; if(typeof renderChatMeta==='function') renderChatMeta(); });
 stateRef.child('pinnedChat').on('value', function(snap){ state.pinnedChat=snap.val()||null; if(typeof renderFloatingChat==='function') renderFloatingChat(true); });
@@ -3578,7 +3578,7 @@ function liveScoresHTML(){
     h+='<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--border)"><span style="flex:1;text-align:right">'+m.home+'</span><b>'+x.s1+' - '+x.s2+'</b><span style="flex:1">'+m.away+'</span><span style="color:#e24b4a;font-size:12px">'+(x.minute||'')+"'</span></div>";
     if(pred) h+='<div style="font-size:11px;color:var(--muted);text-align:center;padding:4px 0">Your pick '+pred.s1+'-'+pred.s2+(r?' &middot; +'+r.pts+' provisional':'')+'</div>';
   });
-  setTimeout(function(){ function tick(){ var el=document.getElementById('liveCountdown'); if(!el) return; var now=Date.now(); var next=Math.ceil((now+1000)/300000)*300000; var d=Math.max(0,Math.floor((next-now)/1000)); el.textContent=Math.floor(d/60)+':'+String(d%60).padStart(2,'0'); } tick(); if(window._liveCd) clearInterval(window._liveCd); window._liveCd=setInterval(tick,1000); },50);
+  setTimeout(function(){ function tick(){ var el=document.getElementById('liveCountdown'); if(!el) return; if(!window._lastLiveAt) { el.textContent='--:--'; return; } var target=window._lastLiveAt+300000; var d=Math.max(0,Math.floor((target-Date.now())/1000)); el.textContent=Math.floor(d/60)+':'+String(d%60).padStart(2,'0'); } tick(); if(window._liveCd) clearInterval(window._liveCd); window._liveCd=setInterval(tick,1000); },50);
   return h+'</div>';
 }
 
