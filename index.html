@@ -1219,18 +1219,26 @@ function linkGoogleInApp(){
     });
   }).catch(function(err){ var e=document.getElementById('linkGErr'); if(e) e.textContent=gSignInHelp(err); });
 }
+var _socEdit=false;
+function socStartEdit(){ _socEdit=true; render(); }
 function brkSocialsCard(){
   if(!currentPlayer) return '';
   var p=state.players[currentPlayer]||{};
   var tg=p.telegram||''; var dc=p.discord||'';
+  var hasSaved=(tg!==''||dc!=='');
+  var editing=_socEdit||!hasSaved;
   var inp='width:100%;box-sizing:border-box;padding:9px 11px;border-radius:8px;border:1px solid var(--border);background:var(--input-bg,#0c141b);color:var(--fg);font-size:13px;margin-bottom:8px';
+  var inpOff=inp+';opacity:0.55';
   var h='<div class="card">';
   h+='<div style="font-weight:700;margin-bottom:10px">&#128101; My socials</div>';
   h+='<div style="font-size:12px;color:var(--muted);margin-bottom:4px">Telegram username</div>';
-  h+='<input id="socTelegram" placeholder="@yourname" autocomplete="off" value="'+escapeHtml(tg)+'" style="'+inp+'">';
+  if(editing) h+='<input id="socTelegram" placeholder="@yourname" autocomplete="off" value="'+escapeHtml(tg)+'" style="'+inp+'">';
+  else h+='<input id="socTelegram" disabled value="'+(tg?'****':'')+'" placeholder="Not saved" style="'+inpOff+'">';
   h+='<div style="font-size:12px;color:var(--muted);margin-bottom:4px">Discord username</div>';
-  h+='<input id="socDiscord" placeholder="Discord username" autocomplete="off" value="'+escapeHtml(dc)+'" style="'+inp+'">';
-  h+='<button onclick="saveSocials()" style="width:100%;background:var(--accent);color:#fff;border:none;border-radius:8px;padding:10px;font-weight:700;font-size:13px;cursor:pointer">Save</button>';
+  if(editing) h+='<input id="socDiscord" placeholder="Discord username" autocomplete="off" value="'+escapeHtml(dc)+'" style="'+inp+'">';
+  else h+='<input id="socDiscord" disabled value="'+(dc?'****':'')+'" placeholder="Not saved" style="'+inpOff+'">';
+  if(editing) h+='<button onclick="saveSocials()" style="width:100%;background:var(--accent);color:#fff;border:none;border-radius:8px;padding:10px;font-weight:700;font-size:13px;cursor:pointer">Save</button>';
+  else h+='<button onclick="socStartEdit()" style="width:100%;background:transparent;color:var(--fg);border:1px solid var(--border);border-radius:8px;padding:10px;font-weight:700;font-size:13px;cursor:pointer">Change</button>';
   h+='<div style="font-size:12px;color:var(--muted);margin-top:8px">Optional. This information is only visible to you.</div>';
   h+='<div id="socMsg" style="font-size:12px;margin-top:8px"></div>';
   h+='</div>';
@@ -1244,7 +1252,7 @@ function saveSocials(){
   var done=0, failed=false;
   function fin(err){
     if(err){ failed=true; if(m){ m.style.color='#e2706e'; m.textContent='Could not save: '+err.message; } return; }
-    done++; if(done===2 && !failed && m){ m.style.color='#2fd39b'; m.textContent='Saved.'; }
+    done++; if(done===2 && !failed && m){ m.style.color='#2fd39b'; m.textContent='Saved.'; _socEdit=false; setTimeout(function(){ render(); }, 900); }
   }
   db.ref('pl2627/players/'+currentPlayer+'/telegram').set(tg===''?null:tg, fin);
   db.ref('pl2627/players/'+currentPlayer+'/discord').set(dc===''?null:dc, fin);
