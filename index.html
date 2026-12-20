@@ -2801,6 +2801,7 @@ function renderPredict() {
     h += '<div class="match-meta"><span>' + fmtMatchWhen(m) + '</span>';
     if(locked) h += '<span style="color:var(--amber)">&#128274; Locked</span>';
     else h += '<span style="color:var(--accent)">&#128275; Open</span>';
+    h += '<span style="color:var(--accent);cursor:pointer;font-weight:700" onclick="openMatchCentre(' + m.id + ')">Centre &#8250;</span>';
     h += '</div>';
 
     h += '<div class="match-teams"><span class="match-team home">' + m.home + ' ' + teamLogo(m.home) + '</span>';
@@ -2897,7 +2898,7 @@ function renderResults() {
     var pred = myPreds['m' + m.id];
     var r = calcPoints(pred, actual);
 
-    h += '<div class="match-card">';
+    h += '<div class="match-card" style="cursor:pointer" title="Open match centre" onclick="openMatchCentre(' + m.id + ')">';
     h += '<div class="match-teams"><span class="match-team home">' + m.home + ' ' + teamLogo(m.home) + '</span>';
     h += '<span class="match-result"><span class="score">' + actual.s1 + ' - ' + actual.s2 + '</span></span>';
     h += '<span class="match-team away">' + teamLogo(m.away) + ' ' + m.away + '</span></div>';
@@ -4162,6 +4163,7 @@ renderPredict = function() {
     h += '<div class="match-meta"><span>' + fmtMatchWhen(m) + '</span>';
     if(locked) h += '<span style="color:var(--amber)">&#128274; Locked</span>';
     else h += '<span style="color:var(--accent)">&#128275; Open</span>';
+    h += '<span style="color:var(--accent);cursor:pointer;font-weight:700" onclick="openMatchCentre(' + m.id + ')">Centre &#8250;</span>';
     h += '</div>';
 
     h += '<div class="match-teams"><span class="match-team home">' + m.home + ' ' + teamLogo(m.home) + '</span>';
@@ -4341,6 +4343,100 @@ function renderProfile(name) {
     h += '<div style="font-size:12px;color:var(--muted)">No completed matchweeks yet</div>';
   }
   if(best) h += '<div style="font-size:12px;color:var(--muted);margin-top:8px">Best matchweek: MW' + best.mw + ' &#183; ' + best.pts + ' pts</div>';
+  h += '</div>';
+  return h;
+}
+
+function getMostPopularPick(matchId) {
+  var counts = {};
+  Object.keys(state.players || {}).forEach(function(p) {
+    var pred = (state.predictions[p] || {})['m' + matchId];
+    if(!pred || pred.s1 === undefined || pred.s2 === undefined) return;
+    var k = pred.s1 + '-' + pred.s2;
+    counts[k] = (counts[k] || 0) + 1;
+  });
+  var best = null, bestN = 0;
+  Object.keys(counts).forEach(function(k) { if(counts[k] > bestN) { bestN = counts[k]; best = k; } });
+  return best ? { score: best, count: bestN } : null;
+}
+
+window.openMatchCentre = function(id) {
+  matchCentreId = id; profileView = null;
+  var panel = document.getElementById('chatPanel'); if(panel) panel.classList.remove('open');
+  render();
+};
+window.closeMatchCentre = function() { matchCentreId = null; render(); };
+
+function renderMatchCentre(id) {
+  var m = null;
+  PL_MATCHES.forEach(function(mm) { if(mm.id === id) m = mm; });
+  if(!m) return '<div class="card" style="text-align:center;padding:30px 20px">Match not found</div>';
+  var locked = isLocked(m);
+  var actual = state.actuals['m' + m.id];
+  var hasActual = actual && actual.s1 !== undefined;
+  var live = (state.liveScores || {})['m' + m.id];
+  var hasLive = !hasActual && live && live.s1 !== undefined;
+  var myPred = (state.predictions[currentPlayer] || {})['m' + m.id];
+
+  var h = '';
+  h += '<div class="header"><h2>&#9917; Match Centre</h2></div>';
+  h += '<button onclick="closeMatchCentre()" style="background:none;border:1px solid var(--border);color:var(--fg);border-radius:8px;padding:7px 14px;font-size:12px;font-weight:700;cursor:pointer;margin-bottom:12px">&#9664; Back</button>';
+  h += '<div class="card">';
+  h += '<div style="font-size:11px;color:var(--muted);text-align:center;margin-bottom:8px">Matchweek ' + m.mw + ' &#183; ' + fmtMatchWhen(m) + '</div>';
+  h += '<div class="match-teams"><span class="match-team home">' + m.home + ' ' + teamLogo(m.home) + '</span>';
+  if(hasActual) {
+    h += '<span class="match-result"><span class="score">' + actual.s1 + ' - ' + actual.s2 + '</span><br><span style="font-size:10px;color:var(--muted)">FULL TIME</span></span>';
+  } else if(hasLive) {
+    h += '<span class="match-result"><span class="score" style="color:#e24b4a">' + live.s1 + ' - ' + live.s2 + '</span><br><span style="font-size:10px;color:#e24b4a;font-weight:700">LIVE ' + (live.minute ? live.minute + "'" : '') + ' &#183; provisional</span></span>';
+  } else {
+    h += '<span style="font-size:12px;color:var(--muted)">vs</span>';
+  }
+  h += '<span class="match-team away">' + teamLogo(m.away) + ' ' + m.away + '</span></div>';
+  h += '</div>';
+
+  h += '<div class="card"><div style="font-weight:700;margin-bottom:8px">Your pick</div>';
+  if(myPred && myPred.s1 !== undefined) {
+    h += '<div style="font-size:14px">' + m.home + ' <b>' + myPred.s1 + ' - ' + myPred.s2 + '</b> ' + m.away + '</div>';
+    if(hasActual) {
+      var r = calcPoints(myPred, actual);
+      var col = r ? (r.pts >= 5 ? '#3ddc9a' : r.pts >= 2 ? '#1d9e75' : '#e24b4a') : 'var(--muted)';
+      h += '<div style="font-size:12px;margin-top:6px">You earned <span style="color:' + col + ';font-weight:700">' + (r ? (r.pts >= 5 ? '&#11088; +5' : r.pts >= 2 ? '+2' : '0') : '0') + ' pts</span></div>';
+    } else if(hasLive) {
+      var rl = calcPoints(myPred, live);
+      h += '<div style="font-size:12px;color:var(--muted);margin-top:6px">As it stands: <b style="color:var(--fg)">' + (rl ? rl.pts : 0) + ' pts</b> provisional. Final points settle at full time.</div>';
+    } else {
+      h += '<div style="font-size:12px;color:var(--muted);margin-top:6px">Worth <b style="color:var(--fg)">5 pts</b> if the score is exact, <b style="color:var(--fg)">2 pts</b> if the result is right.</div>';
+    }
+  } else {
+    h += '<div style="font-size:13px;color:var(--muted)">You have not predicted this match yet.</div>';
+    if(!locked) h += '<button onclick="switchTab(\'predict\')" style="margin-top:10px;background:#1d9e75;color:#fff;border:none;border-radius:8px;padding:10px 16px;font-size:13px;font-weight:700;cursor:pointer">Predict now</button>';
+  }
+  h += '</div>';
+
+  h += '<div class="card"><div style="font-weight:700;margin-bottom:8px">&#128202; How the army called it</div>';
+  if(locked) {
+    var dist = getPickDistribution(m.id);
+    if(dist && dist.total > 0) {
+      var hPct = Math.round((dist.home / dist.total) * 100);
+      var dPct = Math.round((dist.draw / dist.total) * 100);
+      var aPct = 100 - hPct - dPct;
+      h += '<div style="display:flex;height:8px;border-radius:4px;overflow:hidden">';
+      h += '<div style="width:' + hPct + '%;background:#1d9e75"></div>';
+      h += '<div style="width:' + dPct + '%;background:var(--muted)"></div>';
+      h += '<div style="width:' + aPct + '%;background:#e6a817"></div>';
+      h += '</div>';
+      h += '<div style="display:flex;justify-content:space-between;font-size:11px;color:var(--muted);margin-top:4px">';
+      h += '<span>' + m.home + ' ' + hPct + '%</span><span>Draw ' + dPct + '%</span><span>' + m.away + ' ' + aPct + '%</span>';
+      h += '</div>';
+      h += '<div style="font-size:11px;color:var(--muted);margin-top:6px">' + dist.total + ' of ' + Object.keys(state.players).length + ' soldiers picked this one.</div>';
+      var pop = getMostPopularPick(m.id);
+      if(pop) h += '<div style="font-size:12px;margin-top:8px">Most popular pick: <b>' + m.home + ' ' + pop.score + ' ' + m.away + '</b> (' + pop.count + ' soldier' + (pop.count === 1 ? '' : 's') + ')</div>';
+    } else {
+      h += '<div style="font-size:12px;color:var(--muted)">No picks in for this one.</div>';
+    }
+  } else {
+    h += '<div style="font-size:12px;color:var(--muted)">The pick split unlocks when the match locks, 10 minutes before kickoff. Everyone\'s picks stay hidden until then.</div>';
+  }
   h += '</div>';
   return h;
 }
