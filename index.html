@@ -418,6 +418,30 @@ firebase.initializeApp({
 });
 var db = firebase.database();
 var auth = firebase.auth();
+
+// ========== VISIT TRACKER (Stage 11) ==========
+function berryTodayLondon() {
+  try {
+    var parts = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/London', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date());
+    var y = '', mo = '', dy = '';
+    for (var i = 0; i < parts.length; i++) {
+      if (parts[i].type === 'year') y = parts[i].value;
+      else if (parts[i].type === 'month') mo = parts[i].value;
+      else if (parts[i].type === 'day') dy = parts[i].value;
+    }
+    if (y && mo && dy) return y + '-' + mo + '-' + dy;
+  } catch (e) {}
+  var d = new Date();
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+}
+function trackVisit(kind) {
+  try {
+    var p = db.ref('pl2627/visits/' + berryTodayLondon() + '/' + kind).transaction(function(cur) { return (cur || 0) + 1; });
+    if (p && typeof p.catch === 'function') p.catch(function() {});
+  } catch (e) {}
+}
+trackVisit('opens');
+
 var adminUid = null;
 function maybeRecordAdminUid(){ if(typeof currentPlayer!=='undefined' && currentPlayer===ADMIN && typeof isAdminAuthed==='function' && isAdminAuthed()){ if(!window.state || !state.config || state.config.adminUid!==adminUid) db.ref('pl2627/config/adminUid').set(adminUid); } }
 auth.onAuthStateChanged(function(u){ adminUid=(u && !u.isAnonymous)?u.uid:null; maybeRecordAdminUid(); if(typeof render==='function' && typeof currentPlayer!=='undefined' && currentPlayer) render(); });
@@ -1061,6 +1085,7 @@ function doLogin() {
     if(!p) { err.textContent = 'Player not found. Sign up first!'; return; }
     if(p.pin !== pin) { err.textContent = 'Wrong PIN'; return; }
     currentPlayer = name;
+    trackVisit('logins');
     localStorage.setItem('lp_player', name); if(typeof stampAuthEpoch==='function') stampAuthEpoch();
     document.getElementById('loginScreen').style.display = 'none';
     document.getElementById('app').style.display = '';
@@ -1084,6 +1109,7 @@ function doSignup() {
     if(snap.val()) { err.textContent = 'Name already taken'; return; }
     db.ref('pl2627/players/' + name).set({ pin: pin, joinedAt: Date.now() });
     currentPlayer = name;
+    trackVisit('logins');
     localStorage.setItem('lp_player', name); if(typeof stampAuthEpoch==='function') stampAuthEpoch();
     document.getElementById('loginScreen').style.display = 'none';
     document.getElementById('app').style.display = '';
@@ -1113,6 +1139,7 @@ function stampAuthEpoch(){ try{ db.ref('pl2627/config/authEpoch').once('value',f
     db.ref('pl2627/players/' + saved).once('value', function(snap) {
       if(snap.val()) {
         currentPlayer = saved;
+        trackVisit('logins');
         document.getElementById('loginScreen').style.display = 'none';
         document.getElementById('app').style.display = '';
         document.getElementById('chatFab').style.display = '';
@@ -1127,6 +1154,7 @@ var GOOGLE_LOGIN_TEST_NAMES = []; // empty array = open to everyone
 var _pendingGoogleUid = null;
 function enterAsPlayer(name){
   currentPlayer = name;
+  trackVisit('logins');
   localStorage.setItem('lp_player', name); if(typeof stampAuthEpoch==='function') stampAuthEpoch();
   document.getElementById('claimForm').style.display='none';
   document.getElementById('loginForm').style.display='';
