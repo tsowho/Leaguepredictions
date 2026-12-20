@@ -1249,6 +1249,8 @@ function linkGoogleInApp(){
 }
 var _socEdit=false;
 var _socOpen=null;
+var _socClaimMsg='';
+var _socClaimOk=false;
 function socStartEdit(){ _socEdit=true; _socOpen=true; render(); }
 function socToggle(){
   var p=state.players[currentPlayer]||{};
@@ -1278,6 +1280,14 @@ function brkSocialsCard(){
   if(editing) h+='<button onclick="saveSocials()" style="width:100%;background:var(--accent);color:#fff;border:none;border-radius:8px;padding:10px;font-weight:700;font-size:13px;cursor:pointer">Save</button>';
   else h+='<button onclick="socStartEdit()" style="width:100%;background:transparent;color:var(--fg);border:1px solid var(--border);border-radius:8px;padding:10px;font-weight:700;font-size:13px;cursor:pointer">Change</button>';
   h+='<div style="font-size:12px;color:var(--muted);margin-top:8px">Optional. This information is only visible to you.</div>';
+  var ca=(state.coinAwards && state.coinAwards[currentPlayer])||{};
+  var btnClaim='width:100%;background:var(--accent);color:#fff;border:none;border-radius:8px;padding:9px;font-weight:700;font-size:13px;cursor:pointer;margin-top:8px';
+  var btnDone='width:100%;background:transparent;color:var(--muted);border:1px solid var(--border);border-radius:8px;padding:9px;font-weight:700;font-size:13px;margin-top:8px;opacity:0.6;cursor:default';
+  if(ca.socialsTelegram===true) h+='<button disabled style="'+btnDone+'">Telegram reward: Claimed</button>';
+  else if(tg) h+='<button onclick="claimSocialReward(\'telegram\')" style="'+btnClaim+'">Claim 10 BerryCoins for Telegram</button>';
+  if(ca.socialsDiscord===true) h+='<button disabled style="'+btnDone+'">Discord reward: Claimed</button>';
+  else if(dc) h+='<button onclick="claimSocialReward(\'discord\')" style="'+btnClaim+'">Claim 10 BerryCoins for Discord</button>';
+  if(_socClaimMsg) h+='<div style="font-size:12px;margin-top:8px;color:'+(_socClaimOk?'#2fd39b':'#e2706e')+'">'+escapeHtml(_socClaimMsg)+'</div>';
   h+='<div id="socMsg" style="font-size:12px;margin-top:8px"></div>';
   }
   h+='</div>';
@@ -1295,6 +1305,25 @@ function saveSocials(){
   }
   db.ref('pl2627/players/'+currentPlayer+'/telegram').set(tg===''?null:tg, fin);
   db.ref('pl2627/players/'+currentPlayer+'/discord').set(dc===''?null:dc, fin);
+}
+function claimSocialReward(kind){
+  if(!currentPlayer) return;
+  var player=currentPlayer;
+  var flag=(kind==='telegram')?'socialsTelegram':'socialsDiscord';
+  var label=(kind==='telegram')?'Telegram':'Discord';
+  var cur=(state.coinAwards && state.coinAwards[player])||{};
+  if(cur[flag]===true){ _socClaimOk=false; _socClaimMsg='You have already claimed the '+label+' reward.'; render(); return; }
+  var upd={ total:(cur.total||0)+10, updated:Date.now() };
+  upd[flag]=true;
+  db.ref('pl2627/coinAwards/'+player).update(upd, function(err){
+    if(err){ _socClaimOk=false; _socClaimMsg='Could not claim: '+err.message; render(); return; }
+    try{
+      var pr=db.ref('pl2627/coinAwards/'+player+'/log').push({ delta:10, reason:'Socials reward ('+label+')', by:player, ts:Date.now() });
+      if(pr && pr.catch) pr.catch(function(){});
+    }catch(e){}
+    _socClaimOk=true; _socClaimMsg='+10 BerryCoins added for '+label+'.';
+    render();
+  });
 }
 function forceReloginAll(){
   if(currentPlayer!==ADMIN) return;
