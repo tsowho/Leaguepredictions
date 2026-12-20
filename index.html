@@ -3589,19 +3589,196 @@ function getMWDuels(mw) {
 function getTrashTalk() {
   var lb = getLeaderboard();
   var msgs = [];
+  var seen = {};
+  function pick(arr) { return arr[Math.floor(Math.random() * arr.length)]; }
+  function addMsg(text, names) {
+    for(var i = 0; i < names.length; i++) { if((seen[names[i]] || 0) >= 2) return; }
+    names.forEach(function(n) { seen[n] = (seen[n] || 0) + 1; });
+    msgs.push(text);
+  }
   var leader = lb[0];
-  if(leader && leader.total > 0) msgs.push(leader.name + ' leads the pack with ' + leader.total + ' pts!');
+  var second = lb[1];
+  var third = lb[2];
+
+  // Leader
+  if(leader && leader.total > 0) {
+    addMsg(pick([
+      leader.name + ' leads the pack with ' + leader.total + ' pts!',
+      leader.name + ' sits on top of the mountain with ' + leader.total + ' pts!',
+      'All hail ' + leader.name + ', top of the table on ' + leader.total + ' pts!',
+      leader.name + ' is setting the pace with ' + leader.total + ' pts!'
+    ]), [leader.name]);
+  }
+
+  // Title race or runaway leader
+  if(leader && second && leader.total > 0) {
+    var gap = leader.total - second.total;
+    if(gap > 0 && gap <= 5) {
+      addMsg(pick([
+        'Only ' + gap + ' pts separate ' + leader.name + ' and ' + second.name + '. This title race is alive!',
+        second.name + ' is breathing down the neck of ' + leader.name + ', just ' + gap + ' pts behind!',
+        'The gap at the top is only ' + gap + ' pts. Nobody is safe!'
+      ]), [leader.name, second.name]);
+    } else if(gap >= 20) {
+      addMsg(pick([
+        leader.name + ' is running away with it, ' + gap + ' pts clear at the top!',
+        'The chasing pack need binoculars. ' + leader.name + ' is ' + gap + ' pts ahead!'
+      ]), [leader.name]);
+    }
+  }
+
+  // Hot and cold streaks
   lb.forEach(function(p) {
     var s = getFullStreak(p.name);
-    if(s >= 3) msgs.push(p.name + ' is on a ' + s + '-match hot streak! &#128293;');
+    if(s >= 6) {
+      addMsg(pick([
+        p.name + ' is unstoppable, ' + s + ' scoring picks in a row!',
+        'Absolute scenes: ' + p.name + ' has nailed ' + s + ' in a row!'
+      ]), [p.name]);
+    } else if(s >= 3) {
+      addMsg(pick([
+        p.name + ' is on a ' + s + '-match hot streak!',
+        'Somebody stop ' + p.name + ', that is ' + s + ' scoring picks in a row!',
+        p.name + ' cannot miss right now, ' + s + ' in a row and counting!',
+        'The form book loves ' + p.name + ': ' + s + ' scoring picks on the bounce!'
+      ]), [p.name]);
+    }
     var ls = getLoseStreak(p.name);
-    if(ls >= 3) msgs.push(p.name + ' can\'t catch a break... ' + ls + ' wrong in a row!');
+    if(ls >= 3) {
+      addMsg(pick([
+        p.name + ' cannot catch a break... ' + ls + ' wrong in a row!',
+        'The football gods owe ' + p.name + ' one. ' + ls + ' wrong in a row!',
+        p.name + ' is due a change of luck after ' + ls + ' misses in a row!',
+        'Keep the faith, ' + p.name + '. Every run ends, even this ' + ls + '-match cold run!'
+      ]), [p.name]);
+    }
   });
-  if(lb.length >= 2 && lb[0].total > 0 && lb[0].total === lb[1].total) msgs.push('It\'s a tie at the top! ' + lb[0].name + ' vs ' + lb[1].name);
+
+  // Exact score king
+  var king = null;
+  lb.forEach(function(p) { if(p.exact >= 2 && (!king || p.exact > king.exact)) king = p; });
+  if(king) {
+    addMsg(pick([
+      king.name + ' is the exact score king with ' + king.exact + ' perfect calls!',
+      'Precision merchant: ' + king.name + ' has landed ' + king.exact + ' exact scores!',
+      king.exact + ' exact scores for ' + king.name + '. The crystal ball is working!'
+    ]), [king.name]);
+  }
+
+  // Matchweek top scorer, latest matchweek with results
+  var mwList = [];
+  PL_MATCHES.forEach(function(m) { if(mwList.indexOf(m.mw) === -1) mwList.push(m.mw); });
+  mwList.sort(function(a, b) { return b - a; });
+  for(var mi = 0; mi < mwList.length; mi++) {
+    var mmw = mwList[mi];
+    var mMatches = getMWMatches(mmw);
+    var anyResult = mMatches.some(function(m) { var a = state.actuals['m' + m.id]; return a && a.s1 !== undefined; });
+    if(!anyResult) continue;
+    var bestP = null, bestPts = 0;
+    Object.keys(state.players || {}).forEach(function(name) {
+      var pts = 0;
+      mMatches.forEach(function(m) {
+        var r = calcPoints((state.predictions[name] || {})['m' + m.id], state.actuals['m' + m.id]);
+        if(r) pts += r.pts;
+      });
+      if(pts > bestPts) { bestPts = pts; bestP = name; }
+    });
+    if(bestP && bestPts > 0) {
+      addMsg(pick([
+        'Matchweek ' + mmw + ' belonged to ' + bestP + ' with ' + bestPts + ' pts!',
+        'Top of Matchweek ' + mmw + ': ' + bestP + ' with a big ' + bestPts + ' pts!'
+      ]), [bestP]);
+    }
+    break;
+  }
+
+  // Duel watch, closest duel in the current matchweek
+  var duels = getMWDuels(currentMW).filter(function(d) { return !d.bye && d.p2 && d.matches > 0 && (d.s1 > 0 || d.s2 > 0); });
+  if(duels.length > 0) {
+    duels.sort(function(a, b) { return Math.abs(a.s1 - a.s2) - Math.abs(b.s1 - b.s2); });
+    var duel = duels[0];
+    addMsg(pick([
+      'Duel watch: ' + duel.p1 + ' and ' + duel.p2 + ' are locked together at ' + duel.s1 + ' to ' + duel.s2 + '!',
+      'It is tight in the duel between ' + duel.p1 + ' and ' + duel.p2 + ', ' + duel.s1 + ' against ' + duel.s2 + '!'
+    ]), [duel.p1, duel.p2]);
+  }
+
+  // Rank watch, Captain rank or above
+  lb.forEach(function(p) {
+    var rk = getRank(p.total);
+    if(rk.min >= 175) {
+      addMsg(pick([
+        'Rank watch: ' + p.name + ' has reached ' + rk.name + ' with ' + p.total + ' pts!',
+        'Saluting ' + rk.name + ' ' + p.name + ', on ' + p.total + ' pts and marching on!'
+      ]), [p.name]);
+    }
+  });
+
+  // Chasing pack
+  if(leader && second && third && leader.total > 0) {
+    addMsg(pick([
+      second.name + ' and ' + third.name + ' are leading the chase behind ' + leader.name + '!',
+      'The chasing pack is gathering: ' + second.name + ' and ' + third.name + ' are coming!'
+    ]), [second.name, third.name, leader.name]);
+  }
+
+  // Ever present, predicted every completed match
+  var playedCount = 0;
+  PL_MATCHES.forEach(function(m) { var a = state.actuals['m' + m.id]; if(a && a.s1 !== undefined) playedCount++; });
+  if(playedCount >= 3) {
+    var ever = null;
+    lb.forEach(function(p) { if(p.predicted >= playedCount && (!ever || p.predicted > ever.predicted)) ever = p; });
+    if(ever) {
+      addMsg(pick([
+        ever.name + ' never misses a game: ' + ever.predicted + ' predictions in and counting!',
+        'Mr Reliable: ' + ever.name + ' has predicted ' + ever.predicted + ' matches this season!'
+      ]), [ever.name]);
+    }
+  }
+
+  // Wooden spoon, gentle only
+  if(lb.length >= 3) {
+    var last = lb[lb.length - 1];
+    if(last && last.total > 0 && last.name !== leader.name) {
+      addMsg(pick([
+        last.name + ' is holding up the table, but the season is long!',
+        'From the bottom, the only way is up for ' + last.name + '!',
+        last.name + ' is saving the best for later. The comeback starts now!'
+      ]), [last.name]);
+    }
+  }
+
+  // Still to score
+  var zeros = lb.filter(function(p) { return p.total === 0 && p.predicted > 0; });
+  if(zeros.length > 0) {
+    var zp = pick(zeros);
+    addMsg(pick([
+      zp.name + ' is still hunting a first point. It is coming!',
+      'The first point is the sweetest, ' + zp.name + '. Keep going!'
+    ]), [zp.name]);
+  }
+
+  // Google linking announcement, shown only until 3 January 2027
+  if(Date.now() < new Date('2027-01-03T23:59:59').getTime()) {
+    msgs.push(pick([
+      'Linked your Google account yet? Link it before 3 January 2027 and earn 50 BerryCoins!',
+      'Soldiers, secure your Berry Predictions App account: link Google in Chrome or Safari and collect 50 BerryCoins!',
+      'Deadline watch: Google linking closes 3 January 2027. Link yours today and bank 50 BerryCoins!',
+      'Open the app in Chrome or Safari, link your Google account, and your 50 BerryCoin bonus is yours!'
+    ]));
+  }
+
+  // Fallbacks
+  if(leader && second && leader.total > 0 && leader.total === second.total) {
+    addMsg('It is a tie at the top! ' + leader.name + ' vs ' + second.name, [leader.name, second.name]);
+  }
   var played = Object.keys(state.actuals || {}).length;
-  if(played === 0) msgs.push('Season hasn\'t started yet \u2014 get your predictions in!');
+  if(played === 0) msgs.push('Season has not started yet, get your predictions in!');
   if(msgs.length === 0) msgs.push('Who will be crowned Prediction King?');
-  return msgs;
+
+  // Shuffle and cap at 14 messages
+  for(var i = msgs.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)); var t = msgs[i]; msgs[i] = msgs[j]; msgs[j] = t; }
+  return msgs.slice(0, 14);
 }
 
 var tickerIdx = 0;
