@@ -1418,6 +1418,7 @@ function getLeaderboard() {
 
 // ========== TABS ==========
 function switchTab(tab) {
+  profileView = null; matchCentreId = null;
   currentTab = tab;
   document.querySelectorAll('[data-tab]').forEach(function(t) {
     t.classList.toggle('active', t.getAttribute('data-tab') === tab);
@@ -1463,6 +1464,8 @@ function render(immediate) {
   }
 
   if((currentPlayer === ADMIN || currentPlayer === 'Muse')) h += adminAuthBanner();
+  if(profileView && state.players[profileView]) { c.innerHTML = h + renderProfile(profileView); return; }
+  if(matchCentreId) { c.innerHTML = h + renderMatchCentre(matchCentreId); return; }
   switch(currentTab) {
     case 'dashboard': h += renderDashboard(); break;
     case 'predict': h += renderPredict(); break;
@@ -4113,7 +4116,7 @@ renderLeaderboard = function() {
     h += '<tr' + (isMe ? ' class="me"' : '') + '>';
     h += '<td><div class="pcell"><span class="posn' + (i === 0 ? ' g' : '') + '">' + (i + 1) + '</span>';
     h += '<span class="crest' + (isMe ? ' me' : '') + '">' + (p.name[0] || '?').toUpperCase() + '</span>';
-    h += '<div><div class="pname">' + p.name + founderStar(p.name) + reinforcementBadge(p.name) + streakBadge(p.name) + '</div><div class="prank" style="color:' + rk.color + '">' + rankBadge(p.name) + rk.name + '</div></div></div></td>';
+    h += '<div><div class="pname"><span style="cursor:pointer" title="View profile" onclick="openProfile(\'' + p.name.replace(/'/g, "\\'") + '\')">' + p.name + '</span>' + founderStar(p.name) + reinforcementBadge(p.name) + streakBadge(p.name) + '</div><div class="prank" style="color:' + rk.color + '">' + rankBadge(p.name) + rk.name + '</div></div></div></td>';
     h += '<td class="c hide-sm">' + p.predicted + '</td>';
     h += '<td class="c hide-sm">' + p.exact + '</td>';
     h += '<td class="c hide-sm">' + acc + '%</td>';
@@ -4221,6 +4224,91 @@ renderPredict = function() {
   return h;
 };
 
+// ========== PLAYER PROFILES AND MATCH CENTRE ==========
+var profileView = null;
+var matchCentreId = null;
+
+function getCompletedMWs() {
+  var byMw = {};
+  PL_MATCHES.forEach(function(m) { (byMw[m.mw] = byMw[m.mw] || []).push(m); });
+  var out = [];
+  Object.keys(byMw).forEach(function(mw) {
+    var all = byMw[mw].every(function(m) { var a = state.actuals['m' + m.id]; return a && a.s1 !== undefined; });
+    if(all) out.push(parseInt(mw, 10));
+  });
+  return out.sort(function(a, b) { return a - b; });
+}
+
+function getMWPoints(player, mw) {
+  var pts = 0;
+  getMWMatches(mw).forEach(function(m) {
+    var a = state.actuals['m' + m.id]; if(!a || a.s1 === undefined) return;
+    var p = (state.predictions[player] || {})['m' + m.id]; if(!p || p.s1 === undefined) return;
+    var r = calcPoints(p, a); if(r) pts += r.pts;
+  });
+  return pts;
+}
+
+window.openProfile = function(name) {
+  if(!name || !state.players[name]) return;
+  profileView = name; matchCentreId = null;
+  var panel = document.getElementById('chatPanel'); if(panel) panel.classList.remove('open');
+  render();
+};
+window.closeProfile = function() { profileView = null; render(); };
+
+function renderProfile(name) {
+  var lb = getLeaderboard();
+  var idx = -1, me = null;
+  lb.forEach(function(p, i) { if(p.name === name) { idx = i; me = p; } });
+  if(!me) return '<div class="card" style="text-align:center;padding:30px 20px">Player not found</div>';
+  var rk = getRank(me.total);
+  var nx = getNextRank(me.total);
+  var ls = (state.loginStreaks && state.loginStreaks[name]) || {};
+  var streak = ls.streak || 0;
+  if(ls.lastClaim && ls.lastClaim !== getTodayStr() && ls.lastClaim !== getYesterdayStr()) streak = 0;
+  var stats = getStatsByMW(name);
+  var best = null;
+  stats.forEach(function(s) { if(!best || s.pts > best.pts) best = s; });
+  var last5 = getCompletedMWs().slice(-5);
+
+  var h = '';
+  h += '<div class="header"><h2>&#128100; Player Profile</h2></div>';
+  h += '<button onclick="closeProfile()" style="background:none;border:1px solid var(--border);color:var(--fg);border-radius:8px;padding:7px 14px;font-size:12px;font-weight:700;cursor:pointer;margin-bottom:12px">&#9664; Back</button>';
+  h += '<div class="card">';
+  h += '<div style="display:flex;align-items:center;gap:12px">';
+  h += '<span class="crest" style="width:46px;height:46px;font-size:20px">' + (name[0] || '?').toUpperCase() + '</span>';
+  h += '<div><div style="font-size:18px;font-weight:800">' + escapeHtml(name) + founderStar(name) + reinforcementBadge(name) + '</div>';
+  h += '<div style="font-size:12px;font-weight:700;color:' + rk.color + '">' + rankBadge(name) + rk.name + ' &#183; ' + rk.min + '+ pts</div></div>';
+  h += '<div style="margin-left:auto;text-align:right"><div style="font-size:20px;font-weight:800">' + me.total + '</div><div style="font-size:10px;color:var(--muted)">POINTS</div></div>';
+  h += '</div>';
+  h += '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:14px">';
+  function statBox(label, val) { return '<div style="background:var(--card2,#0c141b);border:1px solid var(--border);border-radius:10px;padding:10px"><div style="font-size:16px;font-weight:800">' + val + '</div><div style="font-size:10px;color:var(--muted);margin-top:2px">' + label + '</div></div>'; }
+  h += statBox('LEADERBOARD POSITION', '#' + (idx + 1) + ' of ' + lb.length);
+  h += statBox('MATCHES PLAYED', me.predicted);
+  h += statBox('EXACT SCORES', me.exact);
+  h += statBox('CORRECT RESULTS', me.correct);
+  h += statBox('LOGIN STREAK', streak + (streak === 1 ? ' day' : ' days'));
+  h += statBox('BERRY CHIPS', getChipBal(name));
+  h += '</div>';
+  if(nx) h += '<div style="font-size:11px;color:var(--muted);margin-top:10px">Next rank: ' + nx.name + ' at ' + nx.min + ' pts (' + (nx.min - me.total) + ' to go)</div>';
+  h += '</div>';
+  h += '<div class="card"><div style="font-weight:700;margin-bottom:8px">&#128200; Recent form</div>';
+  if(last5.length) {
+    h += '<div style="display:flex;gap:6px;flex-wrap:wrap">';
+    last5.forEach(function(mw) {
+      var pts = getMWPoints(name, mw);
+      h += '<span style="border:1px solid var(--border);border-radius:8px;padding:6px 9px;font-size:12px">MW' + mw + ' <b style="color:' + (pts > 0 ? '#1d9e75' : '#e24b4a') + '">' + pts + ' pts</b></span>';
+    });
+    h += '</div>';
+  } else {
+    h += '<div style="font-size:12px;color:var(--muted)">No completed matchweeks yet</div>';
+  }
+  if(best) h += '<div style="font-size:12px;color:var(--muted);margin-top:8px">Best matchweek: MW' + best.mw + ' &#183; ' + best.pts + ' pts</div>';
+  h += '</div>';
+  return h;
+}
+
 // ========== CHAT ==========
 function escapeHtml(str) {
   return str.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
@@ -4268,7 +4356,7 @@ function renderFloatingChat(keepScroll) {
     h += '<div style="display:flex;align-items:flex-start;gap:6px;' + (isMe ? 'flex-direction:row-reverse;text-align:right' : '') + '">';
     h += '<div style="flex-shrink:0;width:28px;height:28px;border-radius:50%;background:' + (isMe ? 'var(--accent)' : 'var(--border)') + ';display:flex;align-items:center;justify-content:center;font-size:12px">' + (msg.name||'?').charAt(0).toUpperCase() + '</div>';
     h += '<div style="max-width:75%;padding:6px 10px;border-radius:10px;background:rgba(255,255,255,0.05);' + (isMe ? 'color:#1d9e75;border-bottom-right-radius:3px' : 'border-bottom-left-radius:3px') + '">';
-    h += '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:10px;font-weight:600;margin-bottom:1px;' + 'color:var(--accent)' + '"><span>' + escapeHtml(msg.name) + '</span><button title="Reply" onclick="setChatReply(\''+msg.key+'\')" style="background:none;border:none;color:inherit;cursor:pointer;font-size:14px;line-height:1;padding:0">\u21A9</button></div>';
+    h += '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:10px;font-weight:600;margin-bottom:1px;' + 'color:var(--accent)' + '"><span style="cursor:pointer" title="View profile" onclick="openProfile(\'' + (msg.name || '').replace(/'/g, "\\'") + '\')">' + escapeHtml(msg.name) + '</span><button title="Reply" onclick="setChatReply(\''+msg.key+'\')" style="background:none;border:none;color:inherit;cursor:pointer;font-size:14px;line-height:1;padding:0">\u21A9</button></div>';
     if(msg.replyTo) h += '<div style="font-size:11px;opacity:.85;margin-bottom:4px">\u21A9 Replying to ' + escapeHtml(msg.replyTo.name||'') + '</div>';
     var _txt=escapeHtml(msg.text); Object.keys(state.players||{}).sort(function(a,b){return b.length-a.length;}).forEach(function(n){ var en=escapeHtml(n); _txt=_txt.split('@'+en).join('<span style="color:'+(n===currentPlayer?'#e6a817':'#1d9e75')+';font-weight:700;background:rgba(230,168,23,.12);border-radius:4px;padding:0 3px">@'+en+'</span>'); });
     h += '<div style="font-size:13px;word-break:break-word">' + _txt + '</div>';
