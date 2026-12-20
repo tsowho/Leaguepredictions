@@ -444,7 +444,7 @@ trackVisit('opens');
 
 var adminUid = null;
 function maybeRecordAdminUid(){ if(typeof currentPlayer!=='undefined' && currentPlayer===ADMIN && typeof isAdminAuthed==='function' && isAdminAuthed()){ if(!window.state || !state.config || state.config.adminUid!==adminUid) db.ref('pl2627/config/adminUid').set(adminUid); } }
-auth.onAuthStateChanged(function(u){ adminUid=(u && !u.isAnonymous)?u.uid:null; maybeRecordAdminUid(); if(typeof render==='function' && typeof currentPlayer!=='undefined' && currentPlayer) render(); });
+auth.onAuthStateChanged(function(u){ adminUid=(u && !u.isAnonymous)?u.uid:null; maybeRecordAdminUid(); if(typeof attachPlayerEmailsListener==='function') attachPlayerEmailsListener(); if(typeof render==='function' && typeof currentPlayer!=='undefined' && currentPlayer) render(); });
 
 // ========== CONFIG ==========
 var ADMIN = 'Baba';
@@ -1032,7 +1032,7 @@ var CL_MATCHES = [
 var MAX_MW = 38;
 
 // ========== STATE ==========
-var state = { players: {}, predictions: {}, actuals: {}, redemptions: {}, cl_predictions: {}, cl_actuals: {}, loginStreaks: {}, manualLock: {}, config: {}, liveScores: {}, expenses: {} };
+var state = { players: {}, predictions: {}, actuals: {}, redemptions: {}, cl_predictions: {}, cl_actuals: {}, loginStreaks: {}, manualLock: {}, config: {}, liveScores: {}, expenses: {}, playerEmails: {} };
 
 // Firebase listeners
 var stateRef = db.ref('pl2627');
@@ -1050,6 +1050,13 @@ stateRef.child('chips').on('value', function(snap) { state.chips = snap.val() ||
 stateRef.child('stakes').on('value', function(snap) { state.stakes = snap.val() || {}; if(currentPlayer) render(); });
 stateRef.child('duels').on('value', function(snap) { state.duels = snap.val() || {}; if(currentPlayer) render(); });
 stateRef.child('coinAwards').on('value', function(snap) { state.coinAwards = snap.val() || {}; if(currentPlayer) render(); });
+var _playerEmailsListening=false;
+function attachPlayerEmailsListener(){
+  if(_playerEmailsListening || typeof stateRef==='undefined') return;
+  _playerEmailsListening=true;
+  stateRef.child('playerEmails').on('value', function(snap) { state.playerEmails = snap.val() || {}; window._playerEmailsErr = false; if(currentPlayer) render(); }, function(err) { state.playerEmails = {}; window._playerEmailsErr = true; _playerEmailsListening=false; });
+}
+attachPlayerEmailsListener();
 stateRef.child('liveScores').on('value', function(snap) { var v = snap.val() || {}; var j = JSON.stringify(v); if(j !== window._lastLiveJson) { window._lastLiveJson = j; window._lastLiveAt = Date.now(); } state.liveScores = v; if(currentPlayer) render(); });
 stateRef.child('presence').on('value', function(snap){ state.presence=snap.val()||{}; if(typeof renderChatMeta==='function') renderChatMeta(); });
 stateRef.child('typing').on('value', function(snap){ state.typing=snap.val()||{}; if(typeof renderChatMeta==='function') renderChatMeta(); });
@@ -1152,6 +1159,18 @@ function stampAuthEpoch(){ try{ db.ref('pl2627/config/authEpoch').once('value',f
 // ===== PLAYER GOOGLE LOGIN (migration, gated for testing) =====
 var GOOGLE_LOGIN_TEST_NAMES = []; // empty array = open to everyone
 var _pendingGoogleUid = null;
+var _pendingGoogleEmail = null;
+function savePlayerEmail(name, email){
+  try{
+    if(!name || !email) return;
+    if(state.playerEmails && state.playerEmails[name]) return;
+    var ref=db.ref('pl2627/playerEmails/'+name);
+    ref.once('value', function(snap){
+      if(snap && snap.exists()) return;
+      ref.set({ email: email, ts: Date.now() }, function(){});
+    }, function(){});
+  }catch(e){}
+}
 function enterAsPlayer(name){
   currentPlayer = name;
   trackVisit('logins');
@@ -1182,8 +1201,9 @@ function playerGoogleSignIn(){
     db.ref('pl2627/players').once('value', function(snap){
       var players=snap.val()||{}; var found=null;
       Object.keys(players).forEach(function(n){ if(players[n] && players[n].uid===uid) found=n; });
-      if(found){ enterAsPlayer(found); return; }
+      if(found){ savePlayerEmail(found, res.user.email); enterAsPlayer(found); return; }
       _pendingGoogleUid=uid;
+      _pendingGoogleEmail=res.user.email||null;
       document.getElementById('loginForm').style.display='none';
       var sf=document.getElementById('signupForm'); if(sf) sf.style.display='none';
       document.getElementById('claimForm').style.display='';
@@ -1208,13 +1228,16 @@ function doClaim(){
     db.ref('pl2627/players/'+name+'/uid').set(_pendingGoogleUid, function(werr){
       if(werr){ err.textContent='Could not save link (check database rules): '+werr.message; return; }
       db.ref('pl2627/players/'+name+'/linkedAt').set(Date.now());
+      savePlayerEmail(name, _pendingGoogleEmail || (auth.currentUser ? auth.currentUser.email : null));
       _pendingGoogleUid=null;
+      _pendingGoogleEmail=null;
       enterAsPlayer(name);
     });
   });
 }
 function cancelClaim(){
   _pendingGoogleUid=null;
+  _pendingGoogleEmail=null;
   document.getElementById('claimForm').style.display='none';
   document.getElementById('loginForm').style.display='';
   try{ auth.signOut(); }catch(e){}
@@ -1243,7 +1266,7 @@ function linkGoogleInApp(){
       Object.keys(players).forEach(function(n){ if(n!==currentPlayer && players[n] && players[n].uid===uid) clash=n; });
       var e=document.getElementById('linkGErr');
       if(clash){ if(e) e.textContent='This Google account is already linked to '+clash+'.'; return; }
-      db.ref('pl2627/players/'+currentPlayer+'/uid').set(uid, function(werr){ if(werr){ if(e) e.textContent='Could not save link (check database rules): '+werr.message; return; } db.ref('pl2627/players/'+currentPlayer+'/linkedAt').set(Date.now()); render(); });
+      db.ref('pl2627/players/'+currentPlayer+'/uid').set(uid, function(werr){ if(werr){ if(e) e.textContent='Could not save link (check database rules): '+werr.message; return; } db.ref('pl2627/players/'+currentPlayer+'/linkedAt').set(Date.now()); savePlayerEmail(currentPlayer, res.user.email); render(); });
     });
   }).catch(function(err){ var e=document.getElementById('linkGErr'); if(e) e.textContent=gSignInHelp(err); });
 }
@@ -2107,6 +2130,31 @@ function toggleLedger(){ window.ledgerOpen=!window.ledgerOpen; render(); }
 function ledgerPick(){ var el=document.getElementById('ledgerName'); if(el){ window._ledgerPlayer=el.value.trim(); } render(); }
 function ledgerTab(t){ window._ledgerTab=t; render(); }
 function ledgerFmtTs(ts){ if(!ts) return ''; try { return new Date(ts).toLocaleString('en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}); } catch(e){ return ''; } }
+function ledgerJump(el){ var n=el?el.getAttribute('data-name'):null; if(n){ window._ledgerPlayer=n; render(); } }
+function brkAllPlayersSocials(){
+  var names=Object.keys(state.players||{}).sort();
+  var h='<div style="border-top:1px solid var(--border);margin-top:14px;padding-top:12px">';
+  h+='<div style="font-size:13px;font-weight:700;color:#f2b01e;margin-bottom:8px">&#128101; All players and socials</div>';
+  h+='<div style="font-size:12px;color:var(--muted);margin-bottom:8px">Every player with their saved socials, Google link status and socials reward claims. Tap a name to open that player above. Google emails show only when your admin sign in allows the read and the player has linked.</div>';
+  if(!names.length){ h+='<div style="font-size:13px;color:var(--muted)">No players found yet.</div></div>'; return h; }
+  names.forEach(function(n){
+    var p=state.players[n]||{};
+    var tg=p.telegram?('@'+escapeHtml(p.telegram)):'-';
+    var dc=p.discord?escapeHtml(p.discord):'-';
+    var pe=(state.playerEmails && state.playerEmails[n])?state.playerEmails[n]:null;
+    var g=(pe && pe.email)?escapeHtml(pe.email):(p.uid?'Linked':'Not linked');
+    var ca=(state.coinAwards && state.coinAwards[n])||{};
+    var ct=ca.socialsTelegram===true, cd=ca.socialsDiscord===true;
+    var rw=(ct&&cd)?'Both rewards claimed':(ct?'Telegram reward claimed':(cd?'Discord reward claimed':'No rewards claimed'));
+    h+='<div style="padding:8px 0;border-bottom:1px solid var(--border);font-size:13px">';
+    h+='<span data-name="'+escapeHtml(n)+'" onclick="ledgerJump(this)" style="font-weight:700;color:#fff;cursor:pointer">'+escapeHtml(n)+'</span>';
+    h+='<div style="font-size:12px;color:var(--muted);margin-top:2px">Telegram: <b style="color:#cdd">'+tg+'</b> &#183; Discord: <b style="color:#cdd">'+dc+'</b></div>';
+    h+='<div style="font-size:12px;color:var(--muted)">Google: <b style="color:#cdd">'+g+'</b> &#183; Socials rewards: <b style="color:#cdd">'+rw+'</b></div>';
+    h+='</div>';
+  });
+  h+='</div>';
+  return h;
+}
 function ledgerDeltaBadge(d){
   if(d>0) return '<span style="color:#2fd39b;font-weight:800">+'+d+'</span>';
   if(d<0) return '<span style="color:#e2706e;font-weight:800">'+d+'</span>';
@@ -2211,6 +2259,7 @@ function brkLedgerPanel(){
     else items.forEach(function(it){ h+=ledgerRow(it.label, it.sub+' &#183; '+ledgerFmtTs(it.ts), ledgerDeltaBadge(it.delta)); });
     h+='<div style="font-size:11px;color:var(--muted);margin-top:8px">Chips from the starter balance, weekly drop, daily logins and predictions are added to the balance directly and are not stored as separate entries, so they are not listed here.</div>';
   }
+  h+=brkAllPlayersSocials();
   h+='</div>';
   return h;
 }
