@@ -4465,6 +4465,10 @@ var chatReplyTo=null;
 window.setChatReply=function(key){ var m=chatMessages.filter(function(x){return x.key===key;})[0]; if(!m) return; chatReplyTo={key:key,name:m.name,text:(m.text||'').slice(0,80)}; var inp=document.getElementById('floatingChatInput'); if(inp){inp.placeholder='Reply to '+m.name+'...'; inp.focus();} renderFloatingChat(true); };
 window.clearChatReply=function(){ chatReplyTo=null; var inp=document.getElementById('floatingChatInput'); if(inp) inp.placeholder='Type a message...'; renderFloatingChat(true); };
 window.deleteChatMsg=function(key){ if(currentPlayer!==ADMIN && currentPlayer!=='Muse') return; if(!confirm('Delete this message?')) return; db.ref('pl2627/chat/'+key).remove(); };
+var chatEditingKey=null, chatEditDraft=null, chatEditError=null;
+window.startEditChat=function(key){ var m=chatMessages.filter(function(x){return x.key===key;})[0]; if(!m || m.name!==currentPlayer) return; if(Date.now()-m.ts>300000) return; chatEditingKey=key; chatEditDraft=m.text||''; chatEditError=null; renderFloatingChat(true); var ta=document.getElementById('chatEditText'); if(ta){ ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); } };
+window.cancelEditChat=function(){ chatEditingKey=null; chatEditDraft=null; chatEditError=null; renderFloatingChat(true); };
+window.saveEditChat=function(key){ var m=chatMessages.filter(function(x){return x.key===key;})[0]; if(!m){ window.cancelEditChat(); return; } var ta=document.getElementById('chatEditText'); var raw=ta?ta.value:(chatEditDraft||''); chatEditDraft=raw; var text=raw.trim(); if(Date.now()-m.ts>300000){ chatEditError='The 5 minute edit window has closed.'; renderFloatingChat(true); return; } if(!text){ chatEditError='Message cannot be empty.'; renderFloatingChat(true); return; } if(text.length>300){ chatEditError='Message is too long. Keep it to 300 characters.'; renderFloatingChat(true); return; } db.ref('pl2627/chat/'+key).update({text:text, edited:true}).then(function(){ chatEditingKey=null; chatEditDraft=null; chatEditError=null; renderFloatingChat(true); }).catch(function(){ chatEditError='Could not save your edit. Try again.'; renderFloatingChat(true); }); };
 var chatEmojiOpen=null;
 window.toggleEmojiPicker=function(key){ chatEmojiOpen=(chatEmojiOpen===key?null:key); renderFloatingChat(true); };
 window.reactChat=function(key,emoji){ chatEmojiOpen=null; if(!currentPlayer) return; var ref=db.ref('pl2627/chat/'+key+'/reactions/'+emoji+'/'+currentPlayer); ref.once('value').then(function(snap){ if(snap.exists()) ref.remove(); else ref.set(true); }); };
@@ -4488,10 +4492,18 @@ function renderFloatingChat(keepScroll) {
     h += '<div style="display:flex;align-items:flex-start;gap:6px;' + (isMe ? 'flex-direction:row-reverse;text-align:right' : '') + '">';
     h += '<div style="flex-shrink:0;width:28px;height:28px;border-radius:50%;background:' + (isMe ? 'var(--accent)' : 'var(--border)') + ';display:flex;align-items:center;justify-content:center;font-size:12px">' + (msg.name||'?').charAt(0).toUpperCase() + '</div>';
     h += '<div style="max-width:75%;padding:6px 10px;border-radius:10px;background:rgba(255,255,255,0.05);' + (isMe ? 'color:#1d9e75;border-bottom-right-radius:3px' : 'border-bottom-left-radius:3px') + '">';
-    h += '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:10px;font-weight:600;margin-bottom:1px;' + 'color:var(--accent)' + '"><span style="cursor:pointer" title="View profile" onclick="openProfile(\'' + (msg.name || '').replace(/'/g, "\\'") + '\')">' + escapeHtml(msg.name) + '</span><button title="Reply" onclick="setChatReply(\''+msg.key+'\')" style="background:none;border:none;color:inherit;cursor:pointer;font-size:14px;line-height:1;padding:0">\u21A9</button></div>';
+    h += '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:10px;font-weight:600;margin-bottom:1px;' + 'color:var(--accent)' + '"><span style="cursor:pointer" title="View profile" onclick="openProfile(\'' + (msg.name || '').replace(/'/g, "\\'") + '\')">' + escapeHtml(msg.name) + '</span><span style="display:inline-flex;gap:8px;align-items:center"><button title="Reply" onclick="setChatReply(\''+msg.key+'\')" style="background:none;border:none;color:inherit;cursor:pointer;font-size:14px;line-height:1;padding:0">\u21A9</button>';
+    if(isMe && chatEditingKey!==msg.key && (Date.now()-msg.ts)<=300000) h += '<button title="Edit" onclick="startEditChat(\''+msg.key+'\')" style="background:none;border:none;color:inherit;cursor:pointer;font-size:13px;line-height:1;padding:0">✎</button>';
+    h += '</span></div>';
     if(msg.replyTo) h += '<div style="font-size:11px;opacity:.85;margin-bottom:4px">\u21A9 Replying to ' + escapeHtml(msg.replyTo.name||'') + '</div>';
     var _txt=escapeHtml(msg.text); Object.keys(state.players||{}).sort(function(a,b){return b.length-a.length;}).forEach(function(n){ var en=escapeHtml(n); _txt=_txt.split('@'+en).join('<span style="color:'+(n===currentPlayer?'#e6a817':'#1d9e75')+';font-weight:700;background:rgba(230,168,23,.12);border-radius:4px;padding:0 3px">@'+en+'</span>'); });
-    h += '<div style="font-size:13px;word-break:break-word">' + _txt + '</div>';
+    if(chatEditingKey===msg.key){
+      h += '<div style="text-align:left"><textarea id="chatEditText" rows="3" oninput="chatEditDraft=this.value" style="width:100%;box-sizing:border-box;background:var(--card);border:1px solid var(--border);border-radius:8px;color:inherit;font-size:13px;padding:6px;resize:vertical">' + escapeHtml(chatEditDraft!=null?chatEditDraft:(msg.text||'')) + '</textarea>';
+      if(chatEditError) h += '<div style="font-size:11px;color:#e24b4a;margin-top:4px">' + escapeHtml(chatEditError) + '</div>';
+      h += '<div style="margin-top:6px;display:flex;gap:6px"><button onclick="saveEditChat(\''+msg.key+'\')" style="background:var(--accent);color:#fff;border:none;border-radius:6px;padding:4px 12px;font-size:12px;cursor:pointer">Save</button><button onclick="cancelEditChat()" style="background:none;border:1px solid var(--border);color:inherit;border-radius:6px;padding:4px 12px;font-size:12px;cursor:pointer">Cancel</button></div></div>';
+    } else {
+      h += '<div style="font-size:13px;word-break:break-word">' + _txt + '</div>';
+    }
     var reacts=msg.reactions||{}; var rhtml=''; Object.keys(reacts).forEach(function(e){ var c=Object.keys(reacts[e]||{}).length; if(c) rhtml+='<span style="background:rgba(255,255,255,.08);border-radius:999px;padding:1px 6px;margin-right:4px;font-size:11px">'+e+' '+c+'</span>'; });
     if(rhtml) h+='<div style="margin-top:4px">'+rhtml+'</div>';
     h += '<div style="margin-top:4px;font-size:11px;position:relative"><button title="React" onclick="toggleEmojiPicker(\''+msg.key+'\')" style="background:none;border:none;cursor:pointer;font-size:14px">😀</button>';
@@ -4499,7 +4511,7 @@ function renderFloatingChat(keepScroll) {
     if(currentPlayer===ADMIN || currentPlayer==='Muse') h+='<button onclick="pinChatMsg(\''+msg.key+'\')" style="background:none;border:none;cursor:pointer" title="Pin">📌</button>';
     if(currentPlayer===ADMIN || currentPlayer==='Muse') h+='<button onclick="deleteChatMsg(\''+msg.key+'\')" style="background:none;border:none;color:#e24b4a;cursor:pointer" title="Delete">🗑️</button>';
     h += '</div>';
-    h += '<div style="font-size:9px;margin-top:2px;' + 'color:var(--muted)' + '">' + timeStr + '</div>';
+    h += '<div style="font-size:9px;margin-top:2px;' + 'color:var(--muted)' + '">' + timeStr + (msg.edited ? ' · edited' : '') + '</div>';
     h += '</div></div>';
   });
   el.innerHTML = h;
