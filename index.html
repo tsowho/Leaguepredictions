@@ -363,6 +363,7 @@ body.theme-light .match-inputs input { background:#eef2f6; }
       <div class="tab" data-tab="players" onclick="switchTab('players')"><span class="tab-icon">&#128101;</span>Players</div>
       <div class="tab" data-tab="rewards" onclick="switchTab('rewards')"><span class="tab-icon">&#127873;</span>Rewards</div>
       <div class="tab" data-tab="barracks" onclick="switchTab('barracks')"><span class="tab-icon">&#9876;&#65039;</span>Berry Barracks</div>
+      <div class="tab" data-tab="admin" id="sbAdminTab" onclick="switchTab('admin')" style="display:none"><span class="tab-icon">&#128295;</span>Admin controls</div>
       <div class="sb-theme" onclick="toggleTheme()"><span class="tab-icon theme-ico">&#127769;</span><span>Theme</span></div>
     </nav>
     <div class="sb-spacer"></div>
@@ -400,6 +401,7 @@ body.theme-light .match-inputs input { background:#eef2f6; }
     <div class="tab" data-tab="players" onclick="switchTab('players')"><span class="tab-icon">&#128101;</span>Players</div>
     <div class="tab" data-tab="rewards" onclick="switchTab('rewards')"><span class="tab-icon">&#127873;</span>Rewards</div>
     <div class="tab" data-tab="barracks" onclick="switchTab('barracks')"><span class="tab-icon">&#9876;&#65039;</span>Barracks</div>
+    <div class="tab" data-tab="admin" id="mbAdminTab" onclick="switchTab('admin')" style="display:none"><span class="tab-icon">&#128295;</span>Admin</div>
   </div>
 </div>
 
@@ -1006,7 +1008,7 @@ var CL_MATCHES = [
 var MAX_MW = 38;
 
 // ========== STATE ==========
-var state = { players: {}, predictions: {}, actuals: {}, redemptions: {}, cl_predictions: {}, cl_actuals: {}, loginStreaks: {}, manualLock: {}, config: {}, liveScores: {} };
+var state = { players: {}, predictions: {}, actuals: {}, redemptions: {}, cl_predictions: {}, cl_actuals: {}, loginStreaks: {}, manualLock: {}, config: {}, liveScores: {}, expenses: {} };
 
 // Firebase listeners
 var stateRef = db.ref('pl2627');
@@ -1016,6 +1018,7 @@ stateRef.child('actuals').on('value', function(snap) { state.actuals = snap.val(
 stateRef.child('cl_predictions').on('value', function(snap) { state.cl_predictions = snap.val() || {}; if(currentPlayer) render(); });
 stateRef.child('cl_actuals').on('value', function(snap) { state.cl_actuals = snap.val() || {}; if(currentPlayer) render(); });;
 stateRef.child('redemptions').on('value', function(snap) { state.redemptions = snap.val() || {}; if(currentPlayer) render(); });
+stateRef.child('expenses').on('value', function(snap) { state.expenses = snap.val() || {}; window._expensesErr = false; if(currentPlayer) render(); }, function(err) { state.expenses = {}; window._expensesErr = true; });
 stateRef.child('loginStreaks').on('value', function(snap) { state.loginStreaks = snap.val() || {}; if(currentPlayer) render(); });
 stateRef.child('manualLock').on('value', function(snap) { state.manualLock = snap.val() || {}; if(currentPlayer) render(); });
 stateRef.child('config').on('value', function(snap) { state.config = snap.val() || {}; if(typeof updateLoginPlayerCount === 'function') updateLoginPlayerCount(); if(typeof updateLoginCountdown === 'function') updateLoginCountdown(); if(currentPlayer) render(); });
@@ -1405,6 +1408,8 @@ function render(immediate) {
   maybeRecordAdminUid();
   var sbN = document.getElementById('sbName'); if(sbN) sbN.textContent = currentPlayer;
   var sbA = document.getElementById('sbAvatar'); if(sbA) sbA.textContent = (currentPlayer[0] || '?').toUpperCase();
+  var sbAdmin = document.getElementById('sbAdminTab'); if(sbAdmin) sbAdmin.style.display = (currentPlayer === ADMIN) ? '' : 'none';
+  var mbAdmin = document.getElementById('mbAdminTab'); if(mbAdmin) mbAdmin.style.display = (currentPlayer === ADMIN) ? '' : 'none';
   var c = document.getElementById('content');
   var h = '';
 
@@ -1436,6 +1441,7 @@ function render(immediate) {
     case 'players': h += renderPlayers(); break;
     case 'rewards': h += renderRewards(); break;
     case 'barracks': h += renderBarracks(); break;
+    case 'admin': h += renderAdminView(); break;
   }
   c.innerHTML = h;
 }
@@ -2133,6 +2139,115 @@ function payLinkBonus(){
   render();
 }
 
+function renderAdminView(){
+  if(currentPlayer!==ADMIN) return '<div class="card" style="text-align:center;padding:30px 20px;color:var(--muted)">This area is for the admin only.</div>';
+  return brkAdminControls() + brkExpenditurePanel();
+}
+
+var EXP_NAIRA_BY_LABEL = { '₦500 airtime':500, '₦1,000 airtime':1000, '₦2,000 airtime':2000 };
+var EXP_GB_BY_LABEL = { '2GB data':2, '5GB data':5, '10GB data':10 };
+function expRewardValue(label){
+  if(!label) return {};
+  var key=String(label).replace(/,/g,'');
+  var out={};
+  Object.keys(EXP_NAIRA_BY_LABEL).forEach(function(k){ if(k.replace(/,/g,'')===key) out.naira=EXP_NAIRA_BY_LABEL[k]; });
+  Object.keys(EXP_GB_BY_LABEL).forEach(function(k){ if(k.replace(/,/g,'')===key) out.gb=EXP_GB_BY_LABEL[k]; });
+  return out;
+}
+function expCard(label, value, sub){
+  return '<div style="flex:1 1 100px;text-align:center;background:#0c141b;border:1px solid var(--border);border-radius:10px;padding:10px 4px"><div style="font-size:11px;color:var(--muted)">'+label+'</div><div style="font-size:16px;font-weight:800;color:#fff">'+value+'</div>'+(sub?'<div style="font-size:11px;color:var(--muted)">'+sub+'</div>':'')+'</div>';
+}
+function brkExpenditurePanel(){
+  var h='<div class="card" style="margin-top:14px">';
+  h+='<div style="font-size:13px;font-weight:700;color:#f2b01e;margin-bottom:8px">&#128176; Expenditure</div>';
+  h+='<div style="font-size:12px;color:var(--muted);margin-bottom:12px">What the app pays out: airtime and data redemptions plus the payouts logged below. Redemption totals count approved and fulfilled requests only, because those are the ones where coins were deducted.</div>';
+  var rr=state.redemptions||{};
+  var rows=[];
+  Object.keys(rr).forEach(function(k){ var x=rr[k]; if(x) rows.push(Object.assign({ id:k }, x)); });
+  rows.sort(function(a,b){ return (b.ts||0)-(a.ts||0); });
+  var _nowD=new Date(); var mStart=new Date(_nowD.getFullYear(), _nowD.getMonth(), 1).getTime();
+  var airtimeNaira=0, dataGB=0, dataCoins=0, monthNaira=0, allNaira=0;
+  rows.forEach(function(x){
+    if(x.status!=='approved' && x.status!=='fulfilled') return;
+    var v=expRewardValue(x.reward);
+    if(v.naira){ airtimeNaira+=v.naira; allNaira+=v.naira; if((x.ts||0)>=mStart) monthNaira+=v.naira; }
+    else if(v.gb){ dataGB+=v.gb; dataCoins+=(x.cost||0); }
+  });
+  var ex=state.expenses||{};
+  var expRows=[];
+  Object.keys(ex).forEach(function(k){ var e=ex[k]; if(e) expRows.push(Object.assign({ id:k }, e)); });
+  expRows.sort(function(a,b){ return (b.ts||0)-(a.ts||0); });
+  var giveTotal=0;
+  expRows.forEach(function(e){
+    var amt=Number(e.amount)||0; giveTotal+=amt; allNaira+=amt;
+    if((e.ts||0)>=mStart) monthNaira+=amt;
+  });
+  h+='<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">';
+  h+=expCard('THIS MONTH', '₦'+monthNaira.toLocaleString());
+  h+=expCard('ALL TIME', '₦'+allNaira.toLocaleString());
+  h+=expCard('AIRTIME', '₦'+airtimeNaira.toLocaleString());
+  h+=expCard('DATA', dataGB+' GB', dataCoins.toLocaleString()+' coins');
+  h+=expCard('GIVEAWAYS', '₦'+giveTotal.toLocaleString());
+  h+='</div>';
+  h+='<div style="font-size:12px;font-weight:700;color:#ffd98a;margin:10px 0 2px">Redemptions</div>';
+  if(!rows.length){
+    h+='<div style="font-size:13px;color:var(--muted)">No redemptions yet.</div>';
+  } else {
+    var shown=rows.slice(0,100);
+    var statusMap={pending:['#e6a817','Pending'],approved:['#378ADD','Pending crediting'],fulfilled:['#1d9e75','Credited'],rejected:['#e24b4a','Rejected']};
+    shown.forEach(function(x){
+      var v=expRewardValue(x.reward);
+      var m=statusMap[x.status]||statusMap.pending;
+      var val=v.naira?('₦'+v.naira.toLocaleString()):(v.gb?(v.gb+' GB'):'');
+      var sub=(x.cost||0).toLocaleString()+' coins'+(val?(' &#183; '+val):'')+' &#183; '+ledgerFmtTs(x.ts);
+      h+='<div style="display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--border);font-size:13px"><span style="flex:1"><b style="color:#fff">'+escapeHtml(x.player||'')+'</b> &#183; '+escapeHtml(x.reward||'Reward')+'<div style="font-size:11px;color:var(--muted)">'+sub+'</div></span><span style="background:'+m[0]+'22;color:'+m[0]+';font-size:11px;font-weight:600;padding:3px 10px;border-radius:6px">'+m[1]+'</span></div>';
+    });
+    if(rows.length>shown.length) h+='<div style="font-size:11px;color:var(--muted);margin-top:6px">Showing the latest '+shown.length+' of '+rows.length+' redemptions. The totals above cover all of them.</div>';
+  }
+  h+='<div style="font-size:12px;font-weight:700;color:#ffd98a;margin:14px 0 2px">Other payouts</div>';
+  if(window._expensesErr){
+    h+='<div style="font-size:12px;color:var(--muted)">The saved payouts list could not be loaded, so the giveaway totals show 0 for now.</div>';
+  } else if(!expRows.length){
+    h+='<div style="font-size:13px;color:var(--muted)">No payouts logged yet. Add giveaway airtime and other payouts below.</div>';
+  } else {
+    expRows.forEach(function(e){
+      var when=ledgerFmtTs(e.ts)||escapeHtml(e.date||'');
+      h+='<div style="display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--border);font-size:13px"><span style="flex:1">'+escapeHtml(e.note||'Payout')+'<div style="font-size:11px;color:var(--muted)">'+when+'</div></span><span style="font-weight:800;color:#fff">₦'+(Number(e.amount)||0).toLocaleString()+'</span></div>';
+    });
+  }
+  h+='<div style="border-top:1px solid var(--border);margin-top:12px;padding-top:12px">';
+  h+='<div style="font-size:12px;font-weight:700;color:#ffd98a;margin-bottom:8px">Add an expense</div>';
+  if(window._expMsg) h+='<div style="font-size:12px;color:'+(window._expMsgOk?'#2fd39b':'#ff9a98')+';margin-bottom:8px">'+escapeHtml(window._expMsg)+'</div>';
+  h+='<input id="expAmount" type="number" min="1" step="1" placeholder="Amount in naira" style="width:100%;box-sizing:border-box;padding:9px 11px;border-radius:8px;border:1px solid var(--border);background:var(--input-bg,#0c141b);color:var(--fg);font-size:13px;margin-bottom:8px">';
+  h+='<input id="expNote" type="text" maxlength="120" placeholder="Note, for example giveaway winner name" style="width:100%;box-sizing:border-box;padding:9px 11px;border-radius:8px;border:1px solid var(--border);background:var(--input-bg,#0c141b);color:var(--fg);font-size:13px;margin-bottom:8px">';
+  var _td=new Date(); var todayStr=_td.getFullYear()+'-'+String(_td.getMonth()+1).padStart(2,'0')+'-'+String(_td.getDate()).padStart(2,'0');
+  h+='<input id="expDate" type="date" value="'+todayStr+'" style="width:100%;box-sizing:border-box;padding:9px 11px;border-radius:8px;border:1px solid var(--border);background:var(--input-bg,#0c141b);color:var(--fg);font-size:13px;margin-bottom:10px">';
+  h+='<button onclick="addExpense()" style="width:100%;background:#1d9e75;color:#fff;border:none;border-radius:9px;padding:10px;font-size:12px;font-weight:700;cursor:pointer">Add expense</button>';
+  h+='</div>';
+  h+='</div>';
+  return h;
+}
+function addExpense(){
+  if(currentPlayer!==ADMIN) return;
+  if(!requireAdminAuth()) return;
+  var amtEl=document.getElementById('expAmount');
+  var noteEl=document.getElementById('expNote');
+  var dateEl=document.getElementById('expDate');
+  var amt=parseInt(amtEl?amtEl.value:'',10);
+  var note=noteEl?noteEl.value.trim():'';
+  var dateStr=dateEl?dateEl.value:'';
+  window._expMsgOk=false;
+  if(!amt || amt<=0){ window._expMsg='Enter an amount in naira first.'; render(); return; }
+  if(!note){ window._expMsg='Add a short note so the payout is explained.'; render(); return; }
+  var ts=Date.now(); var dateOut=new Date().toISOString().slice(0,10);
+  if(dateStr){ var parsed=new Date(dateStr+'T12:00:00'); if(!isNaN(parsed.getTime())){ ts=parsed.getTime(); dateOut=dateStr; } }
+  db.ref('pl2627/expenses').push({ amount:amt, note:note, date:dateOut, ts:ts }, function(err){
+    if(err){ window._expMsg='Could not save the expense ('+err.message+'). Nothing was recorded.'; window._expMsgOk=false; }
+    else { window._expMsg='Expense saved: ₦'+amt.toLocaleString()+' for '+note+'.'; window._expMsgOk=true; }
+    render();
+  });
+}
+
 function brkAdminControls(){
   var ct=currentTour(); var h='';
   h+='<div class="card" style="border-color:rgba(242,176,30,.4)">';
@@ -2326,7 +2441,6 @@ function brkHub(){
     h+=brkPrizeNudge();
     h+=brkNextFixtures();
     h+=brkHistory();
-    if(currentPlayer===ADMIN) h+=brkAdminControls();
     h+=brkEconomyCard();
   }
   return h;
