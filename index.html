@@ -4116,7 +4116,7 @@ renderLeaderboard = function() {
     h += '<tr' + (isMe ? ' class="me"' : '') + '>';
     h += '<td><div class="pcell"><span class="posn' + (i === 0 ? ' g' : '') + '">' + (i + 1) + '</span>';
     h += '<span class="crest' + (isMe ? ' me' : '') + '">' + (p.name[0] || '?').toUpperCase() + '</span>';
-    h += '<div><div class="pname"><span style="cursor:pointer" title="View profile" onclick="openProfile(\'' + p.name.replace(/'/g, "\\'") + '\')">' + p.name + '</span>' + founderStar(p.name) + reinforcementBadge(p.name) + streakBadge(p.name) + '</div><div class="prank" style="color:' + rk.color + '">' + rankBadge(p.name) + rk.name + '</div></div></div></td>';
+    h += '<div><div class="pname"><span style="cursor:pointer" title="View profile" onclick="openProfile(\'' + p.name.replace(/'/g, "\\'") + '\')">' + p.name + '</span>' + founderStar(p.name) + reinforcementBadge(p.name) + streakBadge(p.name) + formBadgesHTML(p.name, p, true) + '</div><div class="prank" style="color:' + rk.color + '">' + rankBadge(p.name) + rk.name + '</div></div></div></td>';
     h += '<td class="c hide-sm">' + p.predicted + '</td>';
     h += '<td class="c hide-sm">' + p.exact + '</td>';
     h += '<td class="c hide-sm">' + acc + '%</td>';
@@ -4249,6 +4249,40 @@ function getMWPoints(player, mw) {
   return pts;
 }
 
+function getFormBadges(name, entry) {
+  var badges = [];
+  if(!entry) {
+    var lb = getLeaderboard();
+    for(var i = 0; i < lb.length; i++) { if(lb[i].name === name) { entry = lb[i]; break; } }
+  }
+  var cms = getCompletedMWs();
+  var scoring = 0, scoreless = 0;
+  for(var a = cms.length - 1; a >= 0; a--) { if(getMWPoints(name, cms[a]) > 0) scoring++; else break; }
+  for(var b = cms.length - 1; b >= 0; b--) { if(getMWPoints(name, cms[b]) === 0) scoreless++; else break; }
+  if(scoring >= 6) badges.push({ icon: '&#9889;', label: 'On Fire' });
+  else if(scoring >= 3) badges.push({ icon: '&#128293;', label: 'Hot Streak' });
+  if(entry && entry.exact >= 5) badges.push({ icon: '&#127919;', label: 'Exact King' });
+  var playedCount = 0;
+  PL_MATCHES.forEach(function(m) { var ac = state.actuals['m' + m.id]; if(ac && ac.s1 !== undefined) playedCount++; });
+  if(playedCount > 0 && entry && entry.predicted >= playedCount) badges.push({ icon: '&#128737;', label: 'Ever Present' });
+  var duelWins = 0;
+  if(state.duels) Object.keys(state.duels).forEach(function(id) { var d = state.duels[id]; if(d && d.status === 'settled' && d.winner === name) duelWins++; });
+  if(duelWins >= 5) badges.push({ icon: '&#9876;', label: 'Duel Master' });
+  if(scoreless >= 3) badges.push({ icon: '&#10052;', label: 'Cold Snap' });
+  return badges;
+}
+
+function formBadgesHTML(name, entry, small) {
+  var badges = getFormBadges(name, entry);
+  if(!badges.length) return '';
+  var fs = small ? '10px' : '11px';
+  var h = '';
+  badges.forEach(function(b) {
+    h += '<span style="display:inline-block;border:1px solid var(--border);border-radius:999px;padding:2px 8px;font-size:' + fs + ';font-weight:700;margin:2px 4px 0 0;background:var(--card2,#0c141b);white-space:nowrap">' + b.icon + ' ' + b.label + '</span>';
+  });
+  return h;
+}
+
 window.openProfile = function(name) {
   if(!name || !state.players[name]) return;
   profileView = name; matchCentreId = null;
@@ -4282,6 +4316,8 @@ function renderProfile(name) {
   h += '<div style="font-size:12px;font-weight:700;color:' + rk.color + '">' + rankBadge(name) + rk.name + ' &#183; ' + rk.min + '+ pts</div></div>';
   h += '<div style="margin-left:auto;text-align:right"><div style="font-size:20px;font-weight:800">' + me.total + '</div><div style="font-size:10px;color:var(--muted)">POINTS</div></div>';
   h += '</div>';
+  var badgeHtml = formBadgesHTML(name, me, false);
+  if(badgeHtml) h += '<div style="margin-top:10px">' + badgeHtml + '</div>';
   h += '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:14px">';
   function statBox(label, val) { return '<div style="background:var(--card2,#0c141b);border:1px solid var(--border);border-radius:10px;padding:10px"><div style="font-size:16px;font-weight:800">' + val + '</div><div style="font-size:10px;color:var(--muted);margin-top:2px">' + label + '</div></div>'; }
   h += statBox('LEADERBOARD POSITION', '#' + (idx + 1) + ' of ' + lb.length);
