@@ -333,7 +333,7 @@ body.theme-light .match-inputs input { background:#eef2f6; }
       </div>
       <div id="claimForm" style="display:none">
         <div style="font-size:13px;color:var(--fg);margin-bottom:4px;font-weight:700">Link your Google account</div>
-        <div style="font-size:12px;color:var(--muted);margin-bottom:12px">Enter your existing name and current PIN once to confirm it is you. After this you just tap Sign in with Google.</div>
+        <div style="font-size:12px;color:var(--muted);margin-bottom:12px">Google linking is now done by Captain Baba to keep accounts safe. Message him on Telegram with your name and your Google email and he will link you. After that you just tap Sign in with Google.</div>
         <input type="text" id="claimName" placeholder="Your existing name" autocomplete="off">
         <input type="password" id="claimPin" placeholder="Your current 4-digit PIN" maxlength="4" inputmode="numeric">
         <button class="btn" onclick="doClaim()">Link my account</button>
@@ -1032,7 +1032,7 @@ var CL_MATCHES = [
 var MAX_MW = 38;
 
 // ========== STATE ==========
-var state = { players: {}, predictions: {}, actuals: {}, redemptions: {}, cl_predictions: {}, cl_actuals: {}, loginStreaks: {}, manualLock: {}, config: {}, liveScores: {}, expenses: {}, playerEmails: {} };
+var state = { players: {}, predictions: {}, actuals: {}, redemptions: {}, cl_predictions: {}, cl_actuals: {}, loginStreaks: {}, manualLock: {}, config: {}, liveScores: {}, expenses: {}, playerEmails: {}, redemptionContacts: {} };
 
 // Firebase listeners
 var stateRef = db.ref('pl2627');
@@ -1057,6 +1057,13 @@ function attachPlayerEmailsListener(){
   stateRef.child('playerEmails').on('value', function(snap) { state.playerEmails = snap.val() || {}; window._playerEmailsErr = false; if(currentPlayer) render(); }, function(err) { state.playerEmails = {}; window._playerEmailsErr = true; _playerEmailsListening=false; });
 }
 attachPlayerEmailsListener();
+var _redemptionContactsListening=false;
+function attachRedemptionContactsListener(){
+  if(_redemptionContactsListening || typeof stateRef==='undefined') return;
+  _redemptionContactsListening=true;
+  stateRef.child('redemptionContacts').on('value', function(snap) { state.redemptionContacts = snap.val() || {}; if(currentPlayer) render(); }, function(err) { state.redemptionContacts = {}; _redemptionContactsListening=false; });
+}
+attachRedemptionContactsListener();
 stateRef.child('liveScores').on('value', function(snap) { var v = snap.val() || {}; var j = JSON.stringify(v); if(j !== window._lastLiveJson) { window._lastLiveJson = j; window._lastLiveAt = Date.now(); } state.liveScores = v; if(currentPlayer) render(); });
 stateRef.child('presence').on('value', function(snap){ state.presence=snap.val()||{}; if(typeof renderChatMeta==='function') renderChatMeta(); });
 stateRef.child('typing').on('value', function(snap){ state.typing=snap.val()||{}; if(typeof renderChatMeta==='function') renderChatMeta(); });
@@ -1090,6 +1097,7 @@ function doLogin() {
   db.ref('pl2627/players/' + name).once('value', function(snap) {
     var p = snap.val();
     if(!p) { err.textContent = 'Player not found. Sign up first!'; return; }
+    if(!p.pin && p.uid) { err.textContent = 'This account is linked to Google. Use Sign in with Google instead.'; return; }
     if(p.pin !== pin) { err.textContent = 'Wrong PIN'; return; }
     currentPlayer = name;
     trackVisit('logins');
@@ -1226,7 +1234,7 @@ function doClaim(){
     if(p.uid && p.uid!==_pendingGoogleUid){ err.textContent='This name is already linked to another Google account.'; return; }
     if(p.pin!==pin){ err.textContent='Wrong PIN'; return; }
     db.ref('pl2627/players/'+name+'/uid').set(_pendingGoogleUid, function(werr){
-      if(werr){ err.textContent='Could not save link (check database rules): '+werr.message; return; }
+      if(werr){ err.textContent='Linking is now done by Captain Baba. Message him on Telegram and he will link your account.'; return; }
       db.ref('pl2627/players/'+name+'/linkedAt').set(Date.now());
       savePlayerEmail(name, _pendingGoogleEmail || (auth.currentUser ? auth.currentUser.email : null));
       _pendingGoogleUid=null;
@@ -1251,7 +1259,7 @@ function brkPlayerLinkBanner(){
   if(p && p.uid) return '<div style="display:flex;align-items:center;gap:8px;background:rgba(47,211,155,.08);border:1px solid rgba(47,211,155,.3);border-radius:10px;padding:6px 10px;margin-bottom:10px;font-size:11px"><span style="color:#2fd39b;font-weight:700">&#128274; Account secured</span><span style="color:var(--muted)">Linked to Google</span></div>';
   return '<div style="background:rgba(66,133,244,.1);border:1px solid rgba(66,133,244,.4);border-radius:12px;padding:12px;margin-bottom:12px">'
     +'<div style="font-size:13px;font-weight:700;color:#8ab4f8;margin-bottom:6px">&#128274; Secure your account</div>'
-    +'<div style="font-size:12px;color:var(--muted);margin-bottom:10px">Link Google so only you can log in as <b>'+currentPlayer+'</b>. No PIN to remember, no logout needed.</div>'
+    +'<div style="font-size:12px;color:var(--muted);margin-bottom:10px">Google linking for <b>'+currentPlayer+'</b> is now done by Captain Baba to keep accounts safe. Message him on Telegram with your Google email and he will link you.</div>'
     +'<button onclick="linkGoogleInApp()" style="display:flex;align-items:center;justify-content:center;gap:8px;width:100%;background:#fff;color:#1f2937;border:none;border-radius:8px;padding:10px;font-weight:700;font-size:13px;cursor:pointer"><span style="font-weight:800;color:#4285F4">G</span> Link Google sign in</button>'
     +'<div id="linkGErr" style="font-size:12px;color:#e2706e;margin-top:8px"></div></div>';
 }
@@ -1266,7 +1274,7 @@ function linkGoogleInApp(){
       Object.keys(players).forEach(function(n){ if(n!==currentPlayer && players[n] && players[n].uid===uid) clash=n; });
       var e=document.getElementById('linkGErr');
       if(clash){ if(e) e.textContent='This Google account is already linked to '+clash+'.'; return; }
-      db.ref('pl2627/players/'+currentPlayer+'/uid').set(uid, function(werr){ if(werr){ if(e) e.textContent='Could not save link (check database rules): '+werr.message; return; } db.ref('pl2627/players/'+currentPlayer+'/linkedAt').set(Date.now()); savePlayerEmail(currentPlayer, res.user.email); render(); });
+      db.ref('pl2627/players/'+currentPlayer+'/uid').set(uid, function(werr){ if(werr){ if(e) e.textContent='Linking is now done by Captain Baba. Message him on Telegram and he will link your account.'; return; } db.ref('pl2627/players/'+currentPlayer+'/linkedAt').set(Date.now()); savePlayerEmail(currentPlayer, res.user.email); render(); });
     });
   }).catch(function(err){ var e=document.getElementById('linkGErr'); if(e) e.textContent=gSignInHelp(err); });
 }
@@ -2336,7 +2344,7 @@ function brkAdminRedemptions(){
   if((currentPlayer === ADMIN || currentPlayer === 'Muse')) {
     var allReds = [];
     var rr = state.redemptions || {};
-    Object.keys(rr).forEach(function(k){ if(rr[k]) allReds.push(Object.assign({ id:k }, rr[k])); });
+    Object.keys(rr).forEach(function(k){ if(rr[k]) { var rec = Object.assign({ id:k }, rr[k]); var ct = (state.redemptionContacts || {})[k]; if(ct && ct.phone) rec.phone = ct.phone; allReds.push(rec); } });
     allReds.sort(function(a,b){ return (b.ts||0) - (a.ts||0); });
     var pending = allReds.filter(function(x){ return x.status === 'pending'; });
     var toPayout = allReds.filter(function(x){ return x.status === 'approved'; });
@@ -3529,7 +3537,8 @@ window.redeemReward = function(label, cost) {
   if(!/^0\d{10}$/.test(phone)) { alert('Please enter a valid 11-digit number (e.g. 080XXXXXXXX).'); return; }
   if(!confirm('Redeem ' + label + ' for ' + cost.toLocaleString() + ' BerryCoins to ' + phone + '?\n\nCoins are deducted once an admin approves.')) return;
   var balanceAfter = bal - cost;
-   db.ref('pl2627/redemptions').push({ player: currentPlayer, reward: label, cost: cost, phone: phone, ts: Date.now(), status: 'pending' });
+   var newRedemptionRef = db.ref('pl2627/redemptions').push({ player: currentPlayer, reward: label, cost: cost, ts: Date.now(), status: 'pending' });
+   db.ref('pl2627/redemptionContacts/' + newRedemptionRef.key).set({ phone: phone, player: currentPlayer, ts: Date.now() });
   if(typeof render === 'function') render(true);
   var subject = 'BerryCoins redemption \u2014 ' + currentPlayer + ' \u2014 ' + label;
   var body = 'Player: ' + currentPlayer + '\nReward: ' + label + '\nCost: ' + cost + ' BerryCoins\nPhone to credit: ' + phone + '\nBalance after redemption: ' + balanceAfter + ' BerryCoins';
