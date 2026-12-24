@@ -313,7 +313,7 @@ body.theme-light .match-inputs input { background:#eef2f6; }
         <input type="text" id="loginName" placeholder="Your name" autocomplete="off" onkeydown="if(event.key==='Enter')doLogin()">
         <input type="password" id="loginPin" placeholder="4-digit PIN" maxlength="4" inputmode="numeric" onkeydown="if(event.key==='Enter')doLogin()">
         <button class="btn" onclick="doLogin()">Log In</button>
-        <span class="toggle" onclick="toggleSignup()" id="signupToggle">New here? Sign up</span>
+        <div style="font-size:12px;color:var(--muted);margin-top:10px">New here? Tap <b>Sign in with Google</b> below and it will create your account.</div>
         <div id="loginError" class="error"></div>
         <div style="display:flex;align-items:center;gap:10px;margin:16px 0 12px">
           <div style="flex:1;height:1px;background:var(--border)"></div>
@@ -337,8 +337,18 @@ body.theme-light .match-inputs input { background:#eef2f6; }
         <input type="text" id="claimName" placeholder="Your existing name" autocomplete="off">
         <input type="password" id="claimPin" placeholder="Your current 4-digit PIN" maxlength="4" inputmode="numeric">
         <button class="btn" onclick="doClaim()">Send link request</button>
+        <span class="toggle" onclick="showGoogleNewForm()">I am new here</span>
         <span class="toggle" onclick="cancelClaim()">Cancel</span>
         <div id="claimError" class="error"></div>
+      </div>
+      <div id="googleNewForm" style="display:none">
+        <div style="font-size:13px;color:var(--fg);margin-bottom:4px;font-weight:700">Create your account</div>
+        <div style="font-size:12px;color:var(--muted);margin-bottom:12px">You are signed in with Google. Choose the player name you want to use in the game. Your account is created already linked to your Google account, so you will always sign in with Google.</div>
+        <input type="text" id="gNewName" placeholder="Choose a display name" autocomplete="off">
+        <button class="btn" onclick="doGoogleSignup()">Create my account</button>
+        <span class="toggle" onclick="showClaimForm()">I already have an account</span>
+        <span class="toggle" onclick="cancelClaim()">Cancel</span>
+        <div id="gNewError" class="error"></div>
       </div>
       <!-- Features teaser -->
       <div style="margin-top:18px;display:flex;gap:8px;justify-content:center;flex-wrap:wrap">
@@ -1191,6 +1201,7 @@ function enterAsPlayer(name){
   trackVisit('logins');
   localStorage.setItem('lp_player', name); if(typeof stampAuthEpoch==='function') stampAuthEpoch();
   document.getElementById('claimForm').style.display='none';
+  var gf2=document.getElementById('googleNewForm'); if(gf2) gf2.style.display='none';
   document.getElementById('loginForm').style.display='';
   document.getElementById('loginScreen').style.display = 'none';
   document.getElementById('app').style.display = '';
@@ -1221,8 +1232,9 @@ function playerGoogleSignIn(){
       _pendingGoogleEmail=res.user.email||null;
       document.getElementById('loginForm').style.display='none';
       var sf=document.getElementById('signupForm'); if(sf) sf.style.display='none';
-      document.getElementById('claimForm').style.display='';
-      var ce=document.getElementById('claimError'); if(ce) ce.textContent='';
+      document.getElementById('claimForm').style.display='none';
+      var gf=document.getElementById('googleNewForm'); if(gf) gf.style.display='';
+      var ge=document.getElementById('gNewError'); if(ge) ge.textContent='';
     });
   }).catch(function(e){ if(er) er.textContent=gSignInHelp(e); });
 }
@@ -1254,8 +1266,44 @@ function cancelClaim(){
   _pendingGoogleUid=null;
   _pendingGoogleEmail=null;
   document.getElementById('claimForm').style.display='none';
+  var gf=document.getElementById('googleNewForm'); if(gf) gf.style.display='none';
   document.getElementById('loginForm').style.display='';
   try{ auth.signOut(); }catch(e){}
+}
+function showClaimForm(){
+  var gf=document.getElementById('googleNewForm'); if(gf) gf.style.display='none';
+  document.getElementById('claimForm').style.display='';
+  var ce=document.getElementById('claimError'); if(ce) ce.textContent='';
+}
+function showGoogleNewForm(){
+  document.getElementById('claimForm').style.display='none';
+  var gf=document.getElementById('googleNewForm'); if(gf) gf.style.display='';
+  var ge=document.getElementById('gNewError'); if(ge) ge.textContent='';
+}
+function doGoogleSignup(){
+  var err=document.getElementById('gNewError'); err.textContent='';
+  var name=document.getElementById('gNewName').value.trim();
+  if(!_pendingGoogleUid){ err.textContent='Please tap Sign in with Google first'; return; }
+  if(!isSignupOpen()){ err.textContent='Signups are closed right now.'; return; }
+  if(!name){ err.textContent='Choose a display name'; return; }
+  if(name.length < 2 || name.length > 15){ err.textContent='Name must be 2-15 characters'; return; }
+  if(!/^[A-Za-z0-9 _-]+$/.test(name)){ err.textContent='Name can only use letters, numbers, spaces, - and _'; return; }
+  if(GOOGLE_LOGIN_TEST_NAMES.length && GOOGLE_LOGIN_TEST_NAMES.indexOf(name)===-1){
+    err.textContent='Google sign in is still in testing. Please log in with your PIN for now.'; return;
+  }
+  db.ref('pl2627/players/' + name).once('value', function(snap){
+    if(snap.val()){ err.textContent='That name is already taken. If it is your account, tap I already have an account.'; return; }
+    var rec={ uid:_pendingGoogleUid, linkedAt:Date.now(), joinedAt:Date.now() };
+    db.ref('pl2627/players/' + name).set(rec, function(werr){
+      if(werr){ err.textContent='Could not create your account. Please try again, or message Captain Baba on Telegram.'; return; }
+      var em=_pendingGoogleEmail; var nm=name;
+      _pendingGoogleUid=null;
+      _pendingGoogleEmail=null;
+      savePlayerEmail(nm, em);
+      enterAsPlayer(nm);
+      alert('Welcome to Berry Predictions! Your account ' + nm + ' is created and linked to Google. You sign in with Google from now on.');
+    });
+  });
 }
 
 // ===== IN-APP GOOGLE LINK + FORCE RE-LOGIN (migration tools) =====
