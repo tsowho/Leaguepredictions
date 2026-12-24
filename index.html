@@ -333,10 +333,10 @@ body.theme-light .match-inputs input { background:#eef2f6; }
       </div>
       <div id="claimForm" style="display:none">
         <div style="font-size:13px;color:var(--fg);margin-bottom:4px;font-weight:700">Link your Google account</div>
-        <div style="font-size:12px;color:var(--muted);margin-bottom:12px">Google linking is now done by Captain Baba to keep accounts safe. Message him on Telegram with your name and your Google email and he will link you. After that you just tap Sign in with Google.</div>
+        <div style="font-size:12px;color:var(--muted);margin-bottom:12px">Enter your existing name and PIN to send a Google link request to Captain Baba. He approves each request to keep accounts safe. Once approved, you just tap Sign in with Google.</div>
         <input type="text" id="claimName" placeholder="Your existing name" autocomplete="off">
         <input type="password" id="claimPin" placeholder="Your current 4-digit PIN" maxlength="4" inputmode="numeric">
-        <button class="btn" onclick="doClaim()">Link my account</button>
+        <button class="btn" onclick="doClaim()">Send link request</button>
         <span class="toggle" onclick="cancelClaim()">Cancel</span>
         <div id="claimError" class="error"></div>
       </div>
@@ -1032,7 +1032,7 @@ var CL_MATCHES = [
 var MAX_MW = 38;
 
 // ========== STATE ==========
-var state = { players: {}, predictions: {}, actuals: {}, redemptions: {}, cl_predictions: {}, cl_actuals: {}, loginStreaks: {}, manualLock: {}, config: {}, liveScores: {}, expenses: {}, playerEmails: {}, redemptionContacts: {} };
+var state = { players: {}, predictions: {}, actuals: {}, redemptions: {}, cl_predictions: {}, cl_actuals: {}, loginStreaks: {}, manualLock: {}, config: {}, liveScores: {}, expenses: {}, playerEmails: {}, redemptionContacts: {}, linkRequests: {} };
 
 // Firebase listeners
 var stateRef = db.ref('pl2627');
@@ -1064,6 +1064,13 @@ function attachRedemptionContactsListener(){
   stateRef.child('redemptionContacts').on('value', function(snap) { state.redemptionContacts = snap.val() || {}; if(currentPlayer) render(); }, function(err) { state.redemptionContacts = {}; _redemptionContactsListening=false; });
 }
 attachRedemptionContactsListener();
+var _linkRequestsListening=false;
+function attachLinkRequestsListener(){
+  if(_linkRequestsListening || typeof stateRef==='undefined') return;
+  _linkRequestsListening=true;
+  stateRef.child('linkRequests').on('value', function(snap) { state.linkRequests = snap.val() || {}; if(currentPlayer) render(); }, function(err) { state.linkRequests = {}; _linkRequestsListening=false; });
+}
+attachLinkRequestsListener();
 stateRef.child('liveScores').on('value', function(snap) { var v = snap.val() || {}; var j = JSON.stringify(v); if(j !== window._lastLiveJson) { window._lastLiveJson = j; window._lastLiveAt = Date.now(); } state.liveScores = v; if(currentPlayer) render(); });
 stateRef.child('presence').on('value', function(snap){ state.presence=snap.val()||{}; if(typeof renderChatMeta==='function') renderChatMeta(); });
 stateRef.child('typing').on('value', function(snap){ state.typing=snap.val()||{}; if(typeof renderChatMeta==='function') renderChatMeta(); });
@@ -1233,13 +1240,13 @@ function doClaim(){
     if(!p){ err.textContent='Name not found. Check your spelling.'; return; }
     if(p.uid && p.uid!==_pendingGoogleUid){ err.textContent='This name is already linked to another Google account.'; return; }
     if(p.pin!==pin){ err.textContent='Wrong PIN'; return; }
-    db.ref('pl2627/players/'+name+'/uid').set(_pendingGoogleUid, function(werr){
-      if(werr){ err.textContent='Linking is now done by Captain Baba. Message him on Telegram and he will link your account.'; return; }
-      db.ref('pl2627/players/'+name+'/linkedAt').set(Date.now());
-      savePlayerEmail(name, _pendingGoogleEmail || (auth.currentUser ? auth.currentUser.email : null));
+    var reqEmail=_pendingGoogleEmail || (auth.currentUser ? auth.currentUser.email : null) || '';
+    db.ref('pl2627/linkRequests/'+_pendingGoogleUid).set({ player:name, email:reqEmail, ts:Date.now() }, function(werr){
+      if(werr){ err.textContent='Could not send your link request. If you already sent one, Captain Baba has it. Otherwise message him on Telegram and he will link your account.'; return; }
       _pendingGoogleUid=null;
       _pendingGoogleEmail=null;
       enterAsPlayer(name);
+      alert('Your Google link request has been sent to Captain Baba. Once he approves it, Sign in with Google will take you straight into your account.');
     });
   });
 }
@@ -1259,8 +1266,8 @@ function brkPlayerLinkBanner(){
   if(p && p.uid) return '<div style="display:flex;align-items:center;gap:8px;background:rgba(47,211,155,.08);border:1px solid rgba(47,211,155,.3);border-radius:10px;padding:6px 10px;margin-bottom:10px;font-size:11px"><span style="color:#2fd39b;font-weight:700">&#128274; Account secured</span><span style="color:var(--muted)">Linked to Google</span></div>';
   return '<div style="background:rgba(66,133,244,.1);border:1px solid rgba(66,133,244,.4);border-radius:12px;padding:12px;margin-bottom:12px">'
     +'<div style="font-size:13px;font-weight:700;color:#8ab4f8;margin-bottom:6px">&#128274; Secure your account</div>'
-    +'<div style="font-size:12px;color:var(--muted);margin-bottom:10px">Google linking for <b>'+currentPlayer+'</b> is now done by Captain Baba to keep accounts safe. Message him on Telegram with your Google email and he will link you.</div>'
-    +'<button onclick="linkGoogleInApp()" style="display:flex;align-items:center;justify-content:center;gap:8px;width:100%;background:#fff;color:#1f2937;border:none;border-radius:8px;padding:10px;font-weight:700;font-size:13px;cursor:pointer"><span style="font-weight:800;color:#4285F4">G</span> Link Google sign in</button>'
+    +'<div style="font-size:12px;color:var(--muted);margin-bottom:10px">Tap the button and sign in with Google to send a link request for <b>'+currentPlayer+'</b>. Captain Baba approves each request to keep accounts safe, and once approved you can sign in with Google.</div>'
+    +'<button onclick="linkGoogleInApp()" style="display:flex;align-items:center;justify-content:center;gap:8px;width:100%;background:#fff;color:#1f2937;border:none;border-radius:8px;padding:10px;font-weight:700;font-size:13px;cursor:pointer"><span style="font-weight:800;color:#4285F4">G</span> Request Google link</button>'
     +'<div id="linkGErr" style="font-size:12px;color:#e2706e;margin-top:8px"></div></div>';
 }
 function linkGoogleInApp(){
@@ -1274,7 +1281,7 @@ function linkGoogleInApp(){
       Object.keys(players).forEach(function(n){ if(n!==currentPlayer && players[n] && players[n].uid===uid) clash=n; });
       var e=document.getElementById('linkGErr');
       if(clash){ if(e) e.textContent='This Google account is already linked to '+clash+'.'; return; }
-      db.ref('pl2627/players/'+currentPlayer+'/uid').set(uid, function(werr){ if(werr){ if(e) e.textContent='Linking is now done by Captain Baba. Message him on Telegram and he will link your account.'; return; } db.ref('pl2627/players/'+currentPlayer+'/linkedAt').set(Date.now()); savePlayerEmail(currentPlayer, res.user.email); render(); });
+      db.ref('pl2627/linkRequests/'+uid).set({ player:currentPlayer, email:(res.user.email||''), ts:Date.now() }, function(werr){ if(werr){ if(e) e.textContent='Could not send your link request. If you already sent one, Captain Baba has it. Otherwise message him on Telegram and he will link your account.'; return; } if(e){ e.style.color='#2fd39b'; e.textContent='Link request sent to Captain Baba. Once he approves it, your account is linked to Google.'; } });
     });
   }).catch(function(err){ var e=document.getElementById('linkGErr'); if(e) e.textContent=gSignInHelp(err); });
 }
@@ -2315,7 +2322,54 @@ function payLinkBonus(){
 
 function renderAdminView(){
   if(currentPlayer!==ADMIN) return '<div class="card" style="text-align:center;padding:30px 20px;color:var(--muted)">This area is for the admin only.</div>';
-  return brkAdminControls() + brkAdminDrawer() + brkAdminRedemptions() + brkExpenditurePanel();
+  return brkAdminControls() + brkLinkRequestsPanel() + brkAdminDrawer() + brkAdminRedemptions() + brkExpenditurePanel();
+}
+
+function brkLinkRequestsPanel(){
+  var h='';
+  if(!(currentPlayer === ADMIN || currentPlayer === 'Muse')) return h;
+  var reqs=state.linkRequests||{};
+  var keys=Object.keys(reqs).filter(function(k){ return reqs[k] && reqs[k].player; });
+  keys.sort(function(a,b){ return (reqs[a].ts||0)-(reqs[b].ts||0); });
+  h+='<details class="card" style="border-color:rgba(66,133,244,0.4)"'+(keys.length?' open':'')+'><summary style="color:#8ab4f8;font-weight:700;cursor:pointer">&#128279; Google link requests'+(keys.length?(' ('+keys.length+' pending)'):'')+'</summary><div style="margin-top:10px">';
+  if(!keys.length){
+    h+='<div style="font-size:12px;color:var(--muted);text-align:center;padding:10px">No link requests waiting.</div>';
+  }
+  keys.forEach(function(uid){
+    var r=reqs[uid];
+    h+='<div style="border:1px solid var(--border);border-radius:8px;padding:10px;margin-bottom:8px">';
+    h+='<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><div><div style="font-size:13px;font-weight:600">'+escapeHtml(r.player)+'</div><div style="font-size:11px;color:var(--muted)">'+escapeHtml(r.email||'')+' &middot; '+ledgerFmtTs(r.ts)+'</div></div><span style="font-size:10px;color:#8ab4f8">Pending</span></div>';
+    h+='<div style="display:flex;gap:6px"><button onclick="approveLinkRequest(\''+uid+'\')" style="flex:1;padding:6px;border-radius:6px;border:none;background:var(--accent);color:#fff;font-size:11px;font-weight:600;cursor:pointer">Approve link</button><button onclick="rejectLinkRequest(\''+uid+'\')" style="flex:1;padding:6px;border-radius:6px;border:1px solid #e24b4a;background:transparent;color:#e24b4a;font-size:11px;font-weight:600;cursor:pointer">Reject</button></div>';
+    h+='</div>';
+  });
+  h+='</div></details>';
+  return h;
+}
+function approveLinkRequest(uid){
+  if(currentPlayer!==ADMIN) return;
+  if(!requireAdminAuth()) return;
+  var req=(state.linkRequests||{})[uid];
+  if(!req || !req.player) return;
+  var name=req.player;
+  if(!state.players || !state.players[name]){ alert('Player '+name+' was not found.'); return; }
+  if(state.players[name].uid && state.players[name].uid!==uid){ alert(name+' is already linked to a different Google account.'); return; }
+  if(!confirm('Link '+name+' to the Google account '+(req.email||'')+'?')) return;
+  db.ref('pl2627/players/'+name+'/uid').set(uid, function(err){
+    if(err){ alert('Could not link: '+err.message); return; }
+    db.ref('pl2627/players/'+name+'/linkedAt').set(Date.now());
+    if(req.email) savePlayerEmail(name, req.email);
+    db.ref('pl2627/linkRequests/'+uid).remove();
+    alert(name+' is now linked to Google.');
+    render();
+  });
+}
+function rejectLinkRequest(uid){
+  if(currentPlayer!==ADMIN) return;
+  if(!requireAdminAuth()) return;
+  var req=(state.linkRequests||{})[uid];
+  if(!req) return;
+  if(!confirm('Reject the link request from '+req.player+' ('+(req.email||'')+')?')) return;
+  db.ref('pl2627/linkRequests/'+uid).remove(function(err){ if(err) alert('Could not reject: '+err.message); render(); });
 }
 
 function brkAdminDrawer(){
@@ -2396,8 +2450,7 @@ function expCard(label, value, sub){
   return '<div style="flex:1 1 100px;text-align:center;background:#0c141b;border:1px solid var(--border);border-radius:10px;padding:10px 4px"><div style="font-size:11px;color:var(--muted)">'+label+'</div><div style="font-size:16px;font-weight:800;color:#fff">'+value+'</div>'+(sub?'<div style="font-size:11px;color:var(--muted)">'+sub+'</div>':'')+'</div>';
 }
 function brkExpenditurePanel(){
-  var h='<div class="card" style="margin-top:14px">';
-  h+='<div style="font-size:13px;font-weight:700;color:#f2b01e;margin-bottom:8px">&#128176; Expenditure</div>';
+  var h='<details class="card" style="margin-top:14px"><summary style="font-size:13px;font-weight:700;color:#f2b01e;cursor:pointer">&#128176; Expenditure</summary><div style="margin-top:8px">';
   h+='<div style="font-size:12px;color:var(--muted);margin-bottom:12px">What the app pays out: airtime and data redemptions plus the payouts logged below. Redemption totals count approved and fulfilled requests only, because those are the ones where coins were deducted.</div>';
   var rr=state.redemptions||{};
   var rows=[];
@@ -2462,7 +2515,7 @@ function brkExpenditurePanel(){
   h+='<input id="expDate" type="date" value="'+todayStr+'" style="width:100%;box-sizing:border-box;padding:9px 11px;border-radius:8px;border:1px solid var(--border);background:var(--input-bg,#0c141b);color:var(--fg);font-size:13px;margin-bottom:10px">';
   h+='<button onclick="addExpense()" style="width:100%;background:#1d9e75;color:#fff;border:none;border-radius:9px;padding:10px;font-size:12px;font-weight:700;cursor:pointer">Add expense</button>';
   h+='</div>';
-  h+='</div>';
+  h+='</div></details>';
   return h;
 }
 function addExpense(){
@@ -2488,10 +2541,10 @@ function addExpense(){
 
 function brkAdminControls(){
   var ct=currentTour(); var h='';
-  h+='<div class="card" style="border-color:rgba(242,176,30,.4)">';
-  h+='<div style="font-weight:800;margin-bottom:10px;color:#f2b01e">&#128295; Admin controls</div>';
+  h+='<details class="card" style="border-color:rgba(242,176,30,.4)"><summary style="font-weight:800;color:#f2b01e;cursor:pointer">&#128295; Admin controls</summary><div style="margin-top:10px">';
   var resulted=duelMWResulted(ct.to); var paid=state.tourPayouts && state.tourPayouts[ct.n];
   var rows=tourTable(); var q=tourQualified(rows);
+  h+='<details style="border:1px solid var(--border);border-radius:9px;padding:8px 10px;margin-bottom:4px"><summary style="font-size:12px;font-weight:700;color:#ffd98a;cursor:pointer">&#127942; Tour payout</summary><div style="margin-top:8px">';
   if(paid){
     h+='<div style="font-size:13px;color:#2fd39b;margin-bottom:4px">&#9989; '+ct.name+' paid out: '+((paid.winners||[]).map(function(w){ return w.name+' +'+w.prize; }).join(', ')||'no winners')+'</div>';
   } else {
@@ -2499,6 +2552,7 @@ function brkAdminControls(){
     var can=resulted && q.length>0;
     h+='<button onclick="'+(can?'payoutTour()':'')+'" style="width:100%;background:'+(can?'linear-gradient(135deg,#f2b01e,#c98f10)':'#223')+';color:'+(can?'#2a1d04':'#889')+';border:none;border-radius:9px;padding:11px;font-size:13px;font-weight:800;cursor:'+(can?'pointer':'not-allowed')+'">&#127942; Close Tour and pay out '+BARRACKS.prizes[0]+' / '+BARRACKS.prizes[1]+' / '+BARRACKS.prizes[2]+'</button>';
   }
+  h+='</div></details>';
   h+='<button onclick="adminSettleNow()" style="width:100%;background:#1d9e75;color:#fff;border:none;border-radius:9px;padding:10px;font-size:12px;font-weight:700;cursor:pointer;margin-top:10px">&#9881;&#65039; Settle all stakes and duels now</button>';
   h+='<button onclick="toggleCoinAdmin()" style="width:100%;background:#1a1407;border:1px solid #f2b01e;color:#ffd98a;border-radius:9px;padding:10px;font-size:12px;font-weight:700;cursor:pointer;margin-top:10px">&#128176; Berry Coin management</button>';
   var _lb=linkBonusStats();
@@ -2514,7 +2568,7 @@ function brkAdminControls(){
   h+='<button onclick="forceReloginAll()" style="width:100%;background:#15202f;border:1px solid #4285F4;color:#8ab4f8;border-radius:9px;padding:10px;font-size:12px;font-weight:700;cursor:pointer;margin-bottom:8px">&#128274; Force everyone to re-login (Google rollout)</button>';
   h+='<button onclick="resetBarracks()" style="width:100%;background:#2a1414;border:1px solid #e24b4a;color:#ff9a98;border-radius:9px;padding:10px;font-size:12px;font-weight:700;cursor:pointer">&#9851;&#65039; Clean reset for launch (wipe test chips, stakes, duels, payouts)</button>';
   h+='</div>';
-  h+='</div>';
+  h+='</div></details>';
   return h;
 }
 function resetBarracks(){
