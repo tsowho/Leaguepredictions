@@ -2672,7 +2672,7 @@ function brkLiveDashboardPanel(){
       s+='<text x="'+(x+bw/2)+'" y="'+(base+12)+'" fill="'+(i===shown.length-1?'#2fd39b':'#73858f')+'" font-size="8.5" font-weight="'+(i===shown.length-1?'700':'400')+'" text-anchor="middle">'+d.label+'</text>';
     });
     s+='</svg>';
-    s+='<div style="font-size:10px;color:var(--muted);margin-top:2px">Last 10 matchweeks. Green is the current matchweek; the dashed line is their average.</div>';
+    s+='<div style="font-size:10px;color:var(--muted);margin-top:2px">Last 10 matchweeks. The latest week is in green; the dashed line is their average.</div>';
     return s;
   }
   function donut(linkedCount, totalCount){
@@ -2823,8 +2823,8 @@ function brkLiveDashboardPanel(){
       h+='<div style="background:#0c141b;border:1px solid var(--border);border-radius:10px;padding:12px;font-size:12px;line-height:1.8"><b>MW'+mwCard.mw+' report card</b><br>'+mwCard.players+' players predicted, '+mwCard.preds+' predictions in. Average score '+mwCard.avg+' pts per player, '+mwCard.exact+' exact scores. Top scorer: <b>'+escapeHtml(mwCard.best)+'</b> with '+mwCard.bestPts+' pts.</div>';
     }
     h+='<div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:8px">';
-    h+=chartBox('Average points per player, by matchweek', svgBars(avgMwData, '#2fd39b'));
-    h+=chartBox('Exact scores, by matchweek', svgBars(exactMwData, '#f3c04b'));
+    h+=chartBox('Average points per player, by matchweek', svgBarsRecent(avgMwData));
+    h+=chartBox('Exact scores, by matchweek', svgBarsRecent(exactMwData));
     h+='</div>';
     h+='<div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:8px">';
     h+=chartBox('Biggest climbers since MW'+(completedMWs.length>=2?completedMWs[completedMWs.length-2]:''), nameList(climbers, function(r){ return 'up '+r.gain+' to #'+r.rank; }));
