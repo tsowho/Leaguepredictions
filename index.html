@@ -2370,7 +2370,492 @@ function payLinkBonus(){
 
 function renderAdminView(){
   if(currentPlayer!==ADMIN) return '<div class="card" style="text-align:center;padding:30px 20px;color:var(--muted)">This area is for the admin only.</div>';
-  return brkAdminControls() + brkLinkRequestsPanel() + brkAdminDrawer() + brkAdminRedemptions() + brkExpenditurePanel();
+  return brkLiveDashboardPanel() + brkAdminControls() + brkLinkRequestsPanel() + brkAdminDrawer() + brkAdminRedemptions() + brkExpenditurePanel();
+}
+
+function brkLiveDashboardPanel(){
+  var h='';
+  if(!(currentPlayer === ADMIN || currentPlayer === 'Muse')) return h;
+  var players=state.players||{};
+  var names=Object.keys(players);
+  var total=names.length;
+  var now=Date.now();
+  var dayMs=86400000;
+  var t0=new Date(); t0.setHours(0,0,0,0); var todayStart=t0.getTime();
+  var linked=0, signupsToday=0, signups7d=0;
+  var signups=[], links=[];
+  names.forEach(function(n){
+    var p=players[n]||{};
+    if(p.uid) linked++;
+    if(p.joinedAt){ signups.push({name:n, ts:p.joinedAt}); if(p.joinedAt>=todayStart) signupsToday++; if(p.joinedAt>=now-7*dayMs) signups7d++; }
+    if(p.linkedAt){ links.push({name:n, ts:p.linkedAt}); }
+  });
+  signups.sort(function(a,b){ return b.ts-a.ts; });
+  links.sort(function(a,b){ return b.ts-a.ts; });
+  var pending=Object.keys(state.linkRequests||{}).filter(function(k){ return state.linkRequests[k] && state.linkRequests[k].player; }).length;
+  var presence=state.presence||{};
+  var online=names.filter(function(n){ return now-(presence[n]||0)<70000; }).length;
+  var activeToday=names.filter(function(n){ return (presence[n]||0)>=todayStart; }).length;
+  var active7d=names.filter(function(n){ return (presence[n]||0)>=now-7*dayMs; }).length;
+  var pct=total?Math.round(linked*100/total):0;
+  var lb=getLeaderboard();
+  var lbMap={};
+  lb.forEach(function(r){ lbMap[r.name]=r; });
+  var chatCount={}, lastChat={};
+  (chatMessages||[]).forEach(function(m){ if(!m || !m.name) return; chatCount[m.name]=(chatCount[m.name]||0)+1; if((m.ts||0)>(lastChat[m.name]||0)) lastChat[m.name]=m.ts||0; });
+  var mwMatches=getMWMatches(currentMW);
+  var rows=names.map(function(n){
+    var preds=state.predictions[n]||{};
+    var npred=0;
+    Object.keys(preds).forEach(function(k){ if(preds[k] && preds[k].s1!==undefined) npred++; });
+    var mwPred=0;
+    mwMatches.forEach(function(m){ var pr=preds['m'+m.id]; if(pr && pr.s1!==undefined) mwPred++; });
+    var ls=(state.loginStreaks||{})[n]||{};
+    var streak=ls.streak||0;
+    if(ls.lastClaim && ls.lastClaim!==getTodayStr() && ls.lastClaim!==getYesterdayStr()) streak=0;
+    var lbr=lbMap[n]||{total:0, exact:0};
+    var lastActive=Math.max(presence[n]||0, lastChat[n]||0);
+    return { name:n, pts:lbr.total, exact:lbr.exact, preds:npred, chat:chatCount[n]||0, streak:streak, mwPred:mwPred, lastActive:lastActive, linked:!!(players[n]||{}).uid };
+  });
+  rows.sort(function(a,b){ return b.pts-a.pts || b.preds-a.preds || a.name.localeCompare(b.name); });
+  var notPred=rows.filter(function(r){ return r.mwPred===0; });
+  // Signups and chat per day, last 7 days
+  function dayBuckets(getTs){
+    var out=[];
+    for(var di=6; di>=0; di--){
+      var dStart=todayStart-di*dayMs;
+      var cnt=0;
+      getTs.forEach(function(ts){ if(ts>=dStart && ts<dStart+dayMs) cnt++; });
+      out.push({label:new Date(dStart).toLocaleDateString('en-GB',{weekday:'short'})+' '+new Date(dStart).getDate(), value:cnt});
+    }
+    return out;
+  }
+  var dayData=dayBuckets(signups.map(function(s){ return s.ts; }));
+  var chatDayData=dayBuckets((chatMessages||[]).map(function(m){ return m.ts||0; }));
+  // Prediction activity by matchweek
+  var mwMap={};
+  PL_MATCHES.forEach(function(m){ if(!mwMap[m.mw]) mwMap[m.mw]=[]; mwMap[m.mw].push(m.id); });
+  var mwData=[];
+  Object.keys(mwMap).map(Number).sort(function(a,b){ return a-b; }).forEach(function(mw){
+    if(mw>currentMW) return;
+    var pcount=0;
+    names.forEach(function(n){
+      var preds=state.predictions[n]||{};
+      var has=false;
+      mwMap[mw].forEach(function(id){ var pr=preds['m'+id]; if(pr && pr.s1!==undefined) has=true; });
+      if(has) pcount++;
+    });
+    mwData.push({label:'MW'+mw, value:pcount});
+  });
+  var top10=lb.slice(0,10);
+  // Per player per matchweek stats
+  var statsByPlayer={};
+  names.forEach(function(n){ statsByPlayer[n]=getStatsByMW(n); });
+  var completedMWs=getCompletedMWs();
+  var lastMW=completedMWs.length?completedMWs[completedMWs.length-1]:null;
+  var mwAgg={};
+  names.forEach(function(n){
+    statsByPlayer[n].forEach(function(s){
+      if(!mwAgg[s.mw]) mwAgg[s.mw]={pts:0, exact:0, players:0, preds:0};
+      mwAgg[s.mw].pts+=s.pts; mwAgg[s.mw].exact+=s.exact; mwAgg[s.mw].players++; mwAgg[s.mw].preds+=s.total;
+    });
+  });
+  var avgMwData=completedMWs.map(function(mw){ var a=mwAgg[mw]; return {label:'MW'+mw, value:a&&a.players?Math.round(a.pts/a.players*10)/10:0}; });
+  var exactMwData=completedMWs.map(function(mw){ var a=mwAgg[mw]; return {label:'MW'+mw, value:a?a.exact:0}; });
+  var mwCard=null;
+  if(lastMW && mwAgg[lastMW]){
+    var bestName='', bestPts=-1;
+    names.forEach(function(n){ statsByPlayer[n].forEach(function(s){ if(s.mw===lastMW && s.pts>bestPts){ bestPts=s.pts; bestName=n; } }); });
+    mwCard={ mw:lastMW, players:mwAgg[lastMW].players, preds:mwAgg[lastMW].preds, avg:Math.round(mwAgg[lastMW].pts/mwAgg[lastMW].players*10)/10, exact:mwAgg[lastMW].exact, best:bestName, bestPts:bestPts };
+  }
+  // Biggest climbers since previous completed matchweek
+  var climbers=[];
+  if(lastMW && completedMWs.length>=2){
+    function cumRanks(upto){
+      var tots=names.map(function(n){
+        var t=0;
+        statsByPlayer[n].forEach(function(s){ if(s.mw<=upto) t+=s.pts; });
+        return {name:n, total:t};
+      });
+      tots.sort(function(a,b){ return b.total-a.total || a.name.localeCompare(b.name); });
+      var ranks={};
+      tots.forEach(function(x, i){ ranks[x.name]={rank:i+1, total:x.total}; });
+      return ranks;
+    }
+    var prevMW=completedMWs[completedMWs.length-2];
+    var rOld=cumRanks(prevMW), rNew=cumRanks(lastMW);
+    names.forEach(function(n){
+      if(rOld[n].total>0 && rNew[n].total>0){
+        var gain=rOld[n].rank-rNew[n].rank;
+        if(gain>0) climbers.push({name:n, gain:gain, rank:rNew[n].rank, total:rNew[n].total});
+      }
+    });
+    climbers.sort(function(a,b){ return b.gain-a.gain || a.name.localeCompare(b.name); });
+    climbers=climbers.slice(0,5);
+  }
+  // Lapsed players: predicted before but not in the last 3 completed matchweeks
+  var last3=completedMWs.slice(-3);
+  var lapsed=names.filter(function(n){
+    if(!statsByPlayer[n].length) return false;
+    return !statsByPlayer[n].some(function(s){ return last3.indexOf(s.mw)>=0; });
+  }).sort(function(a,b){ return a.localeCompare(b); });
+  // Coins economy
+  var circulation=0, spentTotal=0, balRows=[];
+  names.forEach(function(n){
+    var c=getBerryCoins(n);
+    circulation+=c;
+    spentTotal+=getApprovedSpent(n);
+    balRows.push({name:n, coins:c});
+  });
+  balRows.sort(function(a,b){ return b.coins-a.coins; });
+  var topBal=balRows.slice(0,5);
+  // Redemptions pipeline
+  var reds=state.redemptions||{};
+  var redWait=0, redToPay=0, redOutCoins=0, redOutNaira=0, redOutGb=0, redPaidCount=0, redPaidNaira=0;
+  Object.keys(reds).forEach(function(k){
+    var x=reds[k]; if(!x) return;
+    var v=expRewardValue(x.reward);
+    if(x.status==='pending'){ redWait++; redOutCoins+=(x.cost||0); if(v.naira) redOutNaira+=v.naira; if(v.gb) redOutGb+=v.gb; }
+    if(x.status==='approved'){ redToPay++; redOutCoins+=(x.cost||0); if(v.naira) redOutNaira+=v.naira; if(v.gb) redOutGb+=v.gb; }
+    if(x.status==='fulfilled'){ redPaidCount++; if(v.naira) redPaidNaira+=v.naira; }
+  });
+  // Chat leaders and streak leaders
+  var chatLeaders=rows.slice().sort(function(a,b){ return b.chat-a.chat || a.name.localeCompare(b.name); }).filter(function(r){ return r.chat>0; }).slice(0,5);
+  var streakLeaders=rows.slice().sort(function(a,b){ return b.streak-a.streak || a.name.localeCompare(b.name); }).filter(function(r){ return r.streak>0; }).slice(0,5);
+  var claimsToday=names.filter(function(n){ var ls=(state.loginStreaks||{})[n]||{}; return ls.lastClaim===getTodayStr(); }).length;
+  // Growth: link conversion speed
+  var linkDurs=[], withinDay=0, linkedWithDates=0;
+  names.forEach(function(n){
+    var p=players[n]||{};
+    if(p.uid && p.linkedAt && p.joinedAt){ linkedWithDates++; var dur=p.linkedAt-p.joinedAt; linkDurs.push(dur); if(dur<=dayMs) withinDay++; }
+  });
+  linkDurs.sort(function(a,b){ return a-b; });
+  var medianLinkH=linkDurs.length?Math.round(linkDurs[Math.floor(linkDurs.length/2)]/360000)/10:0;
+
+  // Risk watch: unlinked players with points or coins at stake
+  var riskRows=[];
+  names.forEach(function(n){
+    var p=players[n]||{};
+    if(p.uid) return;
+    var c=0;
+    balRows.forEach(function(b){ if(b.name===n) c=b.coins; });
+    var pts=(lbMap[n]||{total:0}).total;
+    if(pts>0 || c>0) riskRows.push({name:n, pts:pts, coins:c});
+  });
+  riskRows.sort(function(a,b){ return b.pts-a.pts || b.coins-a.coins || a.name.localeCompare(b.name); });
+  // Week on week: recorded signups and links
+  function inWindow(ts, a, b){ return ts && ts>=a && ts<b; }
+  var suNow=0, suPrev=0, liNow=0, liPrev=0;
+  names.forEach(function(n){
+    var p=players[n]||{};
+    if(inWindow(p.joinedAt, now-7*dayMs, now+1)) suNow++;
+    if(inWindow(p.joinedAt, now-14*dayMs, now-7*dayMs)) suPrev++;
+    if(inWindow(p.linkedAt, now-7*dayMs, now+1)) liNow++;
+    if(inWindow(p.linkedAt, now-14*dayMs, now-7*dayMs)) liPrev++;
+  });
+  var mwPrev=(completedMWs.length>=2)?completedMWs[completedMWs.length-2]:null;
+  // Current matchweek prediction insight
+  var insScores={}, insSpread={H:0, D:0, A:0}, insPlayers=0, insPreds=0, insPerMatch=[];
+  names.forEach(function(n){
+    var preds=state.predictions[n]||{};
+    var mine=0;
+    mwMatches.forEach(function(m){ var pr=preds['m'+m.id]; if(pr && pr.s1!==undefined && pr.s2!==undefined) mine++; });
+    if(mine>0) insPlayers++;
+  });
+  mwMatches.forEach(function(m){
+    var counts={};
+    names.forEach(function(n){
+      var pr=(state.predictions[n]||{})['m'+m.id];
+      if(pr && pr.s1!==undefined && pr.s2!==undefined){
+        var key=pr.s1+'-'+pr.s2;
+        counts[key]=(counts[key]||0)+1;
+        insScores[key]=(insScores[key]||0)+1;
+        insPreds++;
+        if(pr.s1>pr.s2) insSpread.H++; else if(pr.s1<pr.s2) insSpread.A++; else insSpread.D++;
+      }
+    });
+    var topKey='', topCount=0, tot=0;
+    Object.keys(counts).forEach(function(k){ tot+=counts[k]; if(counts[k]>topCount){ topCount=counts[k]; topKey=k; } });
+    if(tot>0) insPerMatch.push({match:m.home+' v '+m.away, top:topKey, count:topCount, total:tot});
+  });
+  var insTopScore='', insTopCount=0;
+  Object.keys(insScores).forEach(function(k){ if(insScores[k]>insTopCount){ insTopCount=insScores[k]; insTopScore=k; } });
+  // Barracks: chips and duels
+  var chipTotal=0, chipHolders=0, chipRows=[];
+  Object.keys(state.chips||{}).forEach(function(n){
+    var b=(state.chips[n]||{}).bal;
+    if(typeof b==='number'){ chipTotal+=b; chipHolders++; chipRows.push({name:n, v:b}); }
+  });
+  chipRows.sort(function(a,b){ return b.v-a.v; });
+  var duelCounts={pending:0, active:0, settled:0}, duelWagered=0, duelTotal=0;
+  Object.keys(state.duels||{}).forEach(function(k){
+    var dd=state.duels[k]; if(!dd) return;
+    duelTotal++;
+    if(duelCounts[dd.status]!==undefined) duelCounts[dd.status]++;
+    if(dd.status==='settled') duelWagered+=(dd.ante||0);
+  });
+  // Next kickoff for current matchweek
+  var nextKo=null;
+  mwMatches.forEach(function(m){ var t=getMatchTime(m).getTime(); if(t>now && (!nextKo || t<nextKo)) nextKo=t; });
+  var koText='';
+  if(nextKo){
+    var hrs=Math.floor((nextKo-now)/3600000), mins=Math.floor(((nextKo-now)%3600000)/60000);
+    koText=(hrs>=24?(Math.floor(hrs/24)+'d '+(hrs%24)+'h'):(hrs+'h '+mins+'m'))+' to first kickoff';
+  }
+  function tile(label, value, sub){
+    return '<div style="flex:1 1 100px;text-align:center;background:#0c141b;border:1px solid var(--border);border-radius:10px;padding:10px 4px"><div style="font-size:11px;color:var(--muted)">'+label+'</div><div style="font-size:16px;font-weight:800;color:#fff">'+value+'</div>'+(sub?'<div style="font-size:11px;color:var(--muted)">'+sub+'</div>':'')+'</div>';
+  }
+  function fmtAgo(ts){
+    if(!ts) return 'Never';
+    var mins=Math.floor((now-ts)/60000);
+    if(mins<1) return 'Now';
+    if(mins<60) return mins+'m ago';
+    var hrs=Math.floor(mins/60);
+    if(hrs<24) return hrs+'h ago';
+    var days=Math.floor(hrs/24);
+    if(days<7) return days+'d ago';
+    return ledgerFmtTs(ts);
+  }
+  function latestList(title, arr){
+    var s='<div style="flex:1 1 200px"><div style="font-size:12px;font-weight:700;color:#fff;margin-bottom:6px">'+title+'</div>';
+    if(!arr.length) s+='<div style="font-size:12px;color:var(--muted)">None yet.</div>';
+    arr.slice(0,5).forEach(function(x){ s+='<div style="display:flex;justify-content:space-between;font-size:12px;padding:3px 0;border-bottom:1px solid var(--border)"><span>'+escapeHtml(x.name)+'</span><span style="color:var(--muted)">'+ledgerFmtTs(x.ts)+'</span></div>'; });
+    s+='</div>';
+    return s;
+  }
+  function chartBox(title, inner){
+    return '<div style="flex:1 1 240px;background:#0c141b;border:1px solid var(--border);border-radius:10px;padding:12px"><div style="font-size:12px;font-weight:700;color:#fff;margin-bottom:8px">'+title+'</div>'+inner+'</div>';
+  }
+  function sectionTitle(t){
+    return '<div style="font-size:12px;font-weight:700;color:#fff;margin:16px 0 6px">'+t+'</div>';
+  }
+  function svgBars(data, color){
+    var max=0; data.forEach(function(d){ if(d.value>max) max=d.value; }); if(max<1) max=1;
+    var W=300, H=110, base=88, bw=Math.min(28, (W-10)/Math.max(data.length,1)-8);
+    var step=(W-10)/Math.max(data.length,1);
+    var s='<svg viewBox="0 0 '+W+' '+H+'" style="width:100%;height:auto" role="img">';
+    data.forEach(function(d, i){
+      var bh=Math.round((base-18)*d.value/max);
+      var x=5+step*i+(step-bw)/2, y=base-bh;
+      s+='<rect x="'+x+'" y="'+y+'" width="'+bw+'" height="'+bh+'" rx="3" fill="'+color+'"></rect>';
+      s+='<text x="'+(x+bw/2)+'" y="'+(y-4)+'" fill="#e8eef0" font-size="9" font-weight="700" text-anchor="middle">'+d.value+'</text>';
+      s+='<text x="'+(x+bw/2)+'" y="'+(base+12)+'" fill="#73858f" font-size="8" text-anchor="middle">'+d.label+'</text>';
+    });
+    s+='<line x1="0" y1="'+base+'" x2="'+W+'" y2="'+base+'" stroke="#1e2a33" stroke-width="1"></line>';
+    s+='</svg>';
+    return s;
+  }
+  function donut(linkedCount, totalCount){
+    var p=totalCount?linkedCount/totalCount:0;
+    var C=2*Math.PI*34;
+    var arc=(p*C).toFixed(1), rest=(C-p*C).toFixed(1);
+    var s='<div style="display:flex;align-items:center;gap:14px"><svg viewBox="0 0 84 84" style="width:84px;height:84px;flex:none" role="img">';
+    s+='<circle cx="42" cy="42" r="34" fill="none" stroke="#1e2a33" stroke-width="11"></circle>';
+    s+='<circle cx="42" cy="42" r="34" fill="none" stroke="#2fd39b" stroke-width="11" stroke-dasharray="'+arc+' '+rest+'" transform="rotate(-90 42 42)" stroke-linecap="round"></circle>';
+    s+='<text x="42" y="46" fill="#fff" font-size="15" font-weight="800" text-anchor="middle">'+Math.round(p*100)+'%</text></svg>';
+    s+='<div style="font-size:12px;line-height:1.8"><div><span style="color:#2fd39b">&#9632;</span> Linked: <b>'+linkedCount+'</b></div><div><span style="color:#73858f">&#9632;</span> Not linked: <b>'+(totalCount-linkedCount)+'</b></div></div></div>';
+    return s;
+  }
+  function hBars(arr, valKey, color){
+    var max=1;
+    arr.forEach(function(r){ if(r[valKey]>max) max=r[valKey]; });
+    var s='';
+    arr.forEach(function(r, i){
+      var w=Math.round(r[valKey]*100/max);
+      s+='<div style="display:flex;align-items:center;gap:8px;font-size:11px;margin-bottom:5px"><span style="flex:0 0 108px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+(i+1)+'. '+escapeHtml(r.name)+'</span><span style="flex:1;background:#1e2a33;border-radius:4px;height:12px;overflow:hidden"><span style="display:block;height:12px;width:'+w+'%;background:'+color+';border-radius:4px"></span></span><b style="flex:0 0 28px;text-align:right">'+r[valKey]+'</b></div>';
+    });
+    if(!arr.length) s='<div style="font-size:12px;color:var(--muted)">Nothing to show yet.</div>';
+    return s;
+  }
+  function nameList(arr, fmt){
+    var s='';
+    arr.forEach(function(r, i){ s+='<div style="display:flex;justify-content:space-between;font-size:12px;padding:3px 0;border-bottom:1px solid var(--border)"><span>'+(i+1)+'. '+escapeHtml(r.name)+'</span><span style="color:var(--muted)">'+fmt(r)+'</span></div>'; });
+    if(!arr.length) s='<div style="font-size:12px;color:var(--muted)">Nothing to show yet.</div>';
+    return s;
+  }
+  var leaderName=top10.length?top10[0].name:'';
+  var mwPredicted=total-notPred.length;
+  var summaryLines=[
+    'Growth: '+signups7d+' new players in the last 7 days, '+signupsToday+' today. Total players: '+total+'.',
+    'Google linking: '+linked+' of '+total+' players linked ('+pct+'%), '+(total-linked)+' still to link.',
+    'Engagement: '+mwPredicted+' of '+total+' players have predicted for MW'+currentMW+'.'+(leaderName?(' Points leader: '+leaderName+' on '+top10[0].total+' pts.'):''),
+    'BerryCoins: '+circulation.toLocaleString()+' in circulation, '+spentTotal.toLocaleString()+' spent on rewards.',
+    'Redemptions: '+redWait+' waiting, '+redToPay+' to pay out, '+redPaidCount+' paid out ('+redPaidNaira.toLocaleString()+' naira in airtime and data value).'
+  ];
+  window._dashSummaryText='Berry Predictions App, management summary\n'+summaryLines.join('\n');
+  var csv='Player,Points,Predictions,Exact scores,Chat messages,Login streak,MW'+currentMW+' predictions,Last active,Google linked\n';
+  rows.forEach(function(r){
+    csv+='"'+r.name.replace(/"/g,'""')+'",'+r.pts+','+r.preds+','+r.exact+','+r.chat+','+r.streak+','+r.mwPred+','+(r.lastActive?new Date(r.lastActive).toISOString():'')+','+(r.linked?'Yes':'No')+'\n';
+  });
+  window._dashCsvText=csv;
+  var dashTab=window.dashTab||'overview';
+  function tabBtn(id, label){
+    var active=dashTab===id;
+    return '<button onclick="dashSetTab(\''+id+'\')" style="padding:7px 12px;border-radius:999px;border:1px solid '+(active?'#2fd39b':'var(--border)')+';background:'+(active?'rgba(47,211,155,0.15)':'#0c141b')+';color:'+(active?'#2fd39b':'#e8eef0')+';font-size:12px;font-weight:700;cursor:pointer;white-space:nowrap">'+label+'</button>';
+  }
+  function deltaTxt(cur, prev){
+    var diff=cur-prev;
+    if(diff>0) return '<span style="color:#2fd39b">&#9650; +'+diff+' vs previous</span>';
+    if(diff<0) return '<span style="color:#e24b4a">&#9660; '+diff+' vs previous</span>';
+    return '<span style="color:var(--muted)">No change vs previous</span>';
+  }
+  h+='<details class="card" style="border-color:rgba(47,211,155,0.4)" open><summary style="color:#2fd39b;font-weight:700;cursor:pointer">&#128202; Live Dashboard and Reports</summary><div style="margin-top:10px">';
+  h+='<div style="display:flex;flex-wrap:wrap;gap:8px">';
+  h+=tile('Total players', total, '');
+  h+=tile('Linked', linked, pct+'% of players');
+  h+=tile('Not linked', total-linked, '');
+  h+=tile('Signups today', signupsToday, '');
+  h+=tile('Signups, last 7 days', signups7d, '');
+  h+=tile('Online now', online, '');
+  h+=tile('Link requests waiting', pending, '');
+  h+='</div>';
+  h+='<div style="background:rgba(47,211,155,0.07);border:1px solid rgba(47,211,155,0.25);border-radius:10px;padding:10px 12px;margin-top:12px;font-size:12px;line-height:1.7">';
+  h+='<b>Management summary</b><br>'+summaryLines.map(function(l){ return '&#8226; '+escapeHtml(l); }).join('<br>');
+  h+='</div>';
+  h+='<div style="display:flex;gap:8px;margin-top:10px"><button onclick="dashCopySummary()" style="flex:1;padding:8px;border-radius:8px;border:1px solid var(--border);background:#0c141b;color:#e8eef0;font-size:12px;font-weight:600;cursor:pointer">Copy summary</button><button onclick="dashDownloadCsv()" style="flex:1;padding:8px;border-radius:8px;border:1px solid var(--border);background:#0c141b;color:#e8eef0;font-size:12px;font-weight:600;cursor:pointer">Download activity table (CSV)</button></div>';
+  h+='<details style="margin-top:12px;background:rgba(226,75,74,0.06);border:1px solid rgba(226,75,74,0.35);border-radius:10px;padding:10px 12px"><summary style="font-size:12px;font-weight:700;color:#e24b4a;cursor:pointer">3 January risk watch: '+(total-linked)+' players not linked, '+riskRows.length+' with points or coins at stake</summary><div style="margin-top:8px">';
+  if(riskRows.length){
+    riskRows.forEach(function(r, i){ h+='<div style="display:flex;justify-content:space-between;font-size:12px;padding:3px 0;border-bottom:1px solid var(--border)"><span>'+(i+1)+'. '+escapeHtml(r.name)+'</span><span style="color:var(--muted)">'+r.pts+' pts &#183; '+r.coins.toLocaleString()+' BerryCoins</span></div>'; });
+  } else {
+    h+='<div style="font-size:12px;color:var(--muted)">No unlinked player has points or coins at stake.</div>';
+  }
+  h+='<div style="font-size:11px;color:var(--muted);margin-top:6px">Ranked by points. These players keep the most if they link before PIN login ends on 3 January.</div></div></details>';
+  h+='<div style="display:flex;gap:6px;overflow-x:auto;padding:14px 0 6px">'+tabBtn('overview','Overview')+tabBtn('players','Players')+tabBtn('money','Money')+tabBtn('engagement','Engagement')+tabBtn('performance','Performance')+tabBtn('growth','Growth')+'</div>';
+  if(dashTab==='overview'){
+    h+='<div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:6px">';
+    h+=chartBox('Signups, last 7 days', svgBars(dayData, '#2fd39b'));
+    h+=chartBox('Google linking', donut(linked, total));
+    h+='</div>';
+    h+='<div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:8px">';
+    h+=chartBox('Top 10 players by points', hBars(top10.map(function(r){ return {name:r.name, v:r.total}; }), 'v', '#5aa2e0'));
+    h+=chartBox('Players predicting, by matchweek', svgBars(mwData, '#5aa2e0'));
+    h+='</div>';
+    h+='<div style="display:flex;flex-wrap:wrap;gap:16px;margin-top:14px">';
+    h+=latestList('Latest signups', signups);
+    h+=latestList('Latest Google links', links);
+    h+='</div>';
+  }
+  else if(dashTab==='players'){
+    h+='<div style="font-size:12px;font-weight:700;color:#fff;margin:8px 0 6px">Player activity comparison</div>';
+    h+='<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:11px;min-width:520px">';
+    h+='<tr style="color:var(--muted);text-align:left"><th style="padding:4px 6px">Player</th><th style="padding:4px 6px">Pts</th><th style="padding:4px 6px">Preds</th><th style="padding:4px 6px">Exact</th><th style="padding:4px 6px">Chat</th><th style="padding:4px 6px">Streak</th><th style="padding:4px 6px">MW'+currentMW+'</th><th style="padding:4px 6px">Last active</th></tr>';
+    rows.forEach(function(r){
+      h+='<tr style="border-top:1px solid var(--border)"><td style="padding:4px 6px;font-weight:600">'+escapeHtml(r.name)+(r.linked?'':' <span style="color:var(--muted);font-weight:400">(not linked)</span>')+'</td><td style="padding:4px 6px">'+r.pts+'</td><td style="padding:4px 6px">'+r.preds+'</td><td style="padding:4px 6px">'+r.exact+'</td><td style="padding:4px 6px">'+r.chat+'</td><td style="padding:4px 6px">'+r.streak+'</td><td style="padding:4px 6px">'+r.mwPred+'/'+mwMatches.length+'</td><td style="padding:4px 6px;color:var(--muted)">'+fmtAgo(r.lastActive)+'</td></tr>';
+    });
+    h+='</table></div>';
+    h+='<div style="font-size:10px;color:var(--muted);margin-top:6px">Chat counts cover the recent chat history the app loads. Last active uses app presence and chat.</div>';
+    var warnStyle=(nextKo && (nextKo-now)<24*3600000 && notPred.length)?'color:#e24b4a':'color:#f3c04b';
+    h+='<details style="margin-top:12px"><summary style="font-size:12px;font-weight:700;'+warnStyle+';cursor:pointer">No predictions yet for MW'+currentMW+' ('+notPred.length+')'+(koText?(' &#183; '+koText):'')+'</summary><div style="font-size:11px;color:var(--muted);margin-top:6px;line-height:1.7">'+(notPred.length?notPred.map(function(r){ return escapeHtml(r.name); }).join(', '):'Everyone has predicted.')+'</div></details>';
+  }
+  else if(dashTab==='money'){
+    h+=sectionTitle('BerryCoins and rewards');
+    h+='<div style="display:flex;flex-wrap:wrap;gap:8px">';
+    h+=tile('Coins in circulation', circulation.toLocaleString(), '');
+    h+=tile('Spent on rewards', spentTotal.toLocaleString(), 'BerryCoins');
+    h+=tile('Redemptions waiting', redWait, '');
+    h+=tile('To pay out', redToPay, '');
+    h+=tile('Outstanding value', redOutCoins.toLocaleString(), 'BerryCoins'+(redOutNaira?' &#8776; &#8358;'+redOutNaira.toLocaleString():'')+(redOutGb?' + '+redOutGb+'GB':''));
+    h+=tile('Paid out all time', redPaidCount, '&#8358;'+redPaidNaira.toLocaleString()+' value');
+    h+='</div>';
+    h+='<div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:8px">';
+    h+=chartBox('Biggest BerryCoins balances', hBars(topBal.map(function(r){ return {name:r.name, v:r.coins}; }), 'v', '#f3c04b'));
+    h+='</div>';
+    h+=sectionTitle('Berry Barracks');
+    h+='<div style="display:flex;flex-wrap:wrap;gap:8px">';
+    h+=tile('Chips in circulation', chipTotal.toLocaleString(), '');
+    h+=tile('Chip holders', chipHolders, '');
+    h+=tile('Duels settled', duelCounts.settled, duelWagered.toLocaleString()+' chips wagered');
+    h+=tile('Duels open', duelCounts.pending+duelCounts.active, 'of '+duelTotal+' total');
+    h+='</div>';
+    h+='<div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:8px">';
+    h+=chartBox('Biggest chip balances', hBars(chipRows.slice(0,5), 'v', '#b07fe8'));
+    h+='</div>';
+  }
+  else if(dashTab==='engagement'){
+    h+=sectionTitle('Engagement');
+    h+='<div style="display:flex;flex-wrap:wrap;gap:8px">';
+    h+=tile('Active today', activeToday, 'app visits');
+    h+=tile('Active, last 7 days', active7d, 'app visits');
+    h+=tile('Streak claims today', claimsToday, '');
+    h+='</div>';
+    h+='<div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:8px">';
+    h+=chartBox('Chat messages, last 7 days', svgBars(chatDayData, '#b07fe8'));
+    h+=chartBox('Most active chatters', nameList(chatLeaders, function(r){ return r.chat+' msgs'; }));
+    h+='</div>';
+    h+='<div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:8px">';
+    h+=chartBox('Login streak leaders', nameList(streakLeaders, function(r){ return r.streak+' days'; }));
+    h+='</div>';
+    h+='<details style="margin-top:12px"><summary style="font-size:12px;font-weight:700;color:#f3c04b;cursor:pointer">Lapsed players, no predictions in MW'+(last3.join(', MW'))+' ('+lapsed.length+')</summary><div style="font-size:11px;color:var(--muted);margin-top:6px;line-height:1.7">'+(lapsed.length?lapsed.map(function(n){ return escapeHtml(n); }).join(', '):'None. Everyone is current.')+'</div></details>';
+  }
+  else if(dashTab==='performance'){
+    h+=sectionTitle('Matchweek performance');
+    if(mwCard){
+      h+='<div style="background:#0c141b;border:1px solid var(--border);border-radius:10px;padding:12px;font-size:12px;line-height:1.8"><b>MW'+mwCard.mw+' report card</b><br>'+mwCard.players+' players predicted, '+mwCard.preds+' predictions in. Average score '+mwCard.avg+' pts per player, '+mwCard.exact+' exact scores. Top scorer: <b>'+escapeHtml(mwCard.best)+'</b> with '+mwCard.bestPts+' pts.</div>';
+    }
+    h+='<div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:8px">';
+    h+=chartBox('Average points per player, by matchweek', svgBars(avgMwData, '#2fd39b'));
+    h+=chartBox('Exact scores, by matchweek', svgBars(exactMwData, '#f3c04b'));
+    h+='</div>';
+    h+='<div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:8px">';
+    h+=chartBox('Biggest climbers since MW'+(completedMWs.length>=2?completedMWs[completedMWs.length-2]:''), nameList(climbers, function(r){ return 'up '+r.gain+' to #'+r.rank; }));
+    h+='</div>';
+    h+=sectionTitle('MW'+currentMW+' prediction insight');
+    h+='<div style="display:flex;flex-wrap:wrap;gap:8px">';
+    h+=tile('Players in so far', insPlayers, '');
+    h+=tile('Predictions in', insPreds, '');
+    h+=tile('Most picked scoreline', insTopScore?insTopScore:'None yet', insTopCount?('picked '+insTopCount+' times'):'');
+    h+='</div>';
+    if(insPreds>0){
+      h+='<div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:8px">';
+      h+=chartBox('Result spread', hBars([{name:'Home wins', v:insSpread.H}, {name:'Draws', v:insSpread.D}, {name:'Away wins', v:insSpread.A}], 'v', '#2fd39b'));
+      h+=chartBox('Most picked score by match', nameList(insPerMatch.map(function(x){ return {name:x.match, top:x.top, count:x.count}; }), function(r){ return r.top+' ('+r.count+')'; }));
+      h+='</div>';
+    } else {
+      h+='<div style="font-size:12px;color:var(--muted);margin-top:8px">No predictions in yet for MW'+currentMW+'. This fills up as players predict.</div>';
+    }
+  }
+  else if(dashTab==='growth'){
+    h+=sectionTitle('Week on week');
+    h+='<div style="display:flex;flex-wrap:wrap;gap:8px">';
+    h+=tile('Signups, last 7 days', suNow, '');
+    h+=tile('Links, last 7 days', liNow, '');
+    h+='</div>';
+    h+='<div style="display:flex;flex-wrap:wrap;gap:16px;font-size:12px;margin-top:8px"><div style="flex:1 1 200px">Signups: '+deltaTxt(suNow, suPrev)+'</div><div style="flex:1 1 200px">Links: '+deltaTxt(liNow, liPrev)+'</div></div>';
+    if(mwCard && mwPrev && mwAgg[mwPrev]){
+      var pa=mwAgg[mwPrev];
+      h+='<div style="background:#0c141b;border:1px solid var(--border);border-radius:10px;padding:12px;font-size:12px;line-height:1.8;margin-top:8px"><b>MW'+mwCard.mw+' vs MW'+mwPrev+'</b><br>Players predicting: '+mwCard.players+' vs '+pa.players+' &#183; Predictions: '+mwCard.preds+' vs '+pa.preds+'<br>Average points: '+mwCard.avg+' vs '+(Math.round(pa.pts/pa.players*10)/10)+' &#183; Exact scores: '+mwCard.exact+' vs '+pa.exact+'</div>';
+    }
+    h+='<div style="font-size:10px;color:var(--muted);margin-top:6px">Signup and link comparisons use recorded join and link dates.</div>';
+    h+=sectionTitle('Linking');
+    h+='<div style="display:flex;flex-wrap:wrap;gap:8px">';
+    h+=tile('Link conversion', pct+'%', linked+' of '+total);
+    h+=tile('Linked within a day', withinDay, 'of '+linkedWithDates+' dated links');
+    h+=tile('Median time to link', medianLinkH+'h', '');
+    h+='</div>';
+  }
+  h+='</div></details>';
+  return h;
+}
+function dashSetTab(t){ window.dashTab=t; render(); }
+function dashCopySummary(){
+  var t=window._dashSummaryText||'';
+  if(!t) return;
+  function done(){ alert('Summary copied. You can paste it anywhere.'); }
+  if(navigator.clipboard && navigator.clipboard.writeText){ navigator.clipboard.writeText(t).then(done, function(){ alert('Copy was blocked by the browser.'); }); }
+  else{
+    var ta=document.createElement('textarea'); ta.value=t; document.body.appendChild(ta); ta.select();
+    try{ document.execCommand('copy'); done(); }catch(e){ alert('Copy was blocked by the browser.'); }
+    document.body.removeChild(ta);
+  }
+}
+function dashDownloadCsv(){
+  var t=window._dashCsvText||'';
+  if(!t) return;
+  var blob=new Blob([t], {type:'text/csv'});
+  var url=URL.createObjectURL(blob);
+  var a=document.createElement('a'); a.href=url; a.download='berry-player-activity.csv';
+  document.body.appendChild(a); a.click(); document.body.removeChild(a);
+  setTimeout(function(){ URL.revokeObjectURL(url); }, 2000);
 }
 
 function brkLinkRequestsPanel(){
