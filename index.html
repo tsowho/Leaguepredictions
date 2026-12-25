@@ -2645,6 +2645,36 @@ function brkLiveDashboardPanel(){
     s+='</svg>';
     return s;
   }
+
+  function svgBarsRecent(data){
+    var shown=data.slice(-10);
+    var max=0, sum=0; shown.forEach(function(d){ if(d.value>max) max=d.value; sum+=d.value; }); if(max<1) max=1;
+    var avg=shown.length?sum/shown.length:0;
+    var W=300, H=118, top=16, base=96, left=24, right=298;
+    var plotH=base-top;
+    var step=(right-left)/Math.max(shown.length,1);
+    var bw=Math.min(20, step-8);
+    var s='<svg viewBox="0 0 '+W+' '+H+'" style="width:100%;height:auto" role="img">';
+    [max, Math.round(max/2), 0].forEach(function(v){
+      var y=base-Math.round(plotH*v/max);
+      s+='<line x1="'+left+'" y1="'+y+'" x2="'+right+'" y2="'+y+'" stroke="#1e2a33" stroke-width="1"></line>';
+      s+='<text x="'+(left-3)+'" y="'+(y+3)+'" fill="#73858f" font-size="8" text-anchor="end">'+v+'</text>';
+    });
+    var avgY=base-Math.round(plotH*avg/max);
+    s+='<line x1="'+left+'" y1="'+avgY+'" x2="'+right+'" y2="'+avgY+'" stroke="#f3c04b" stroke-width="1.2" stroke-dasharray="5 4"></line>';
+    s+='<text x="'+right+'" y="'+(avgY-3)+'" fill="#f3c04b" font-size="8" text-anchor="end">avg '+(Math.round(avg*10)/10)+'</text>';
+    shown.forEach(function(d, i){
+      var bh=Math.round(plotH*d.value/max);
+      var x=left+step*i+(step-bw)/2, y=base-bh;
+      var col=(i===shown.length-1)?'#2fd39b':'#5aa2e0';
+      s+='<rect x="'+x+'" y="'+y+'" width="'+bw+'" height="'+bh+'" rx="3" fill="'+col+'"></rect>';
+      s+='<text x="'+(x+bw/2)+'" y="'+(y-4)+'" fill="'+(i===shown.length-1?'#2fd39b':'#e8eef0')+'" font-size="9" font-weight="700" text-anchor="middle">'+d.value+'</text>';
+      s+='<text x="'+(x+bw/2)+'" y="'+(base+12)+'" fill="'+(i===shown.length-1?'#2fd39b':'#73858f')+'" font-size="8.5" font-weight="'+(i===shown.length-1?'700':'400')+'" text-anchor="middle">'+d.label+'</text>';
+    });
+    s+='</svg>';
+    s+='<div style="font-size:10px;color:var(--muted);margin-top:2px">Last 10 matchweeks. Green is the current matchweek; the dashed line is their average.</div>';
+    return s;
+  }
   function donut(linkedCount, totalCount){
     var p=totalCount?linkedCount/totalCount:0;
     var C=2*Math.PI*34;
@@ -2728,7 +2758,7 @@ function brkLiveDashboardPanel(){
     h+='</div>';
     h+='<div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:8px">';
     h+=chartBox('Top 10 players by points', hBars(top10.map(function(r){ return {name:r.name, v:r.total}; }), 'v', '#5aa2e0'));
-    h+=chartBox('Players predicting, by matchweek', svgBars(mwData, '#5aa2e0'));
+    h+=chartBox('Players predicting, by matchweek', svgBarsRecent(mwData));
     h+='</div>';
     h+='<div style="display:flex;flex-wrap:wrap;gap:16px;margin-top:14px">';
     h+=latestList('Latest signups', signups);
