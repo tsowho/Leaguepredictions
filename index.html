@@ -1340,7 +1340,7 @@ var _socClaimOk=false;
 function socStartEdit(){ _socEdit=true; _socOpen=true; render(); }
 function socToggle(){
   var p=state.players[currentPlayer]||{};
-  var hasSaved=((p.telegram||'')!==''||(p.discord||'')!=='');
+  var hasSaved=((p.telegram||'')!==''||(p.discord||'')!==''||(p.farm||'')!=='');
   var editing=_socEdit||!hasSaved;
   var cur=(_socOpen!==null)?_socOpen:editing;
   _socOpen=!cur; render();
@@ -1348,8 +1348,8 @@ function socToggle(){
 function brkSocialsCard(){
   if(!currentPlayer) return '';
   var p=state.players[currentPlayer]||{};
-  var tg=p.telegram||''; var dc=p.discord||'';
-  var hasSaved=(tg!==''||dc!=='');
+  var tg=p.telegram||''; var dc=p.discord||''; var fm=p.farm||'';
+  var hasSaved=(tg!==''||dc!==''||fm!=='');
   var editing=_socEdit||!hasSaved;
   var inp='width:100%;box-sizing:border-box;padding:9px 11px;border-radius:8px;border:1px solid var(--border);background:var(--input-bg,#0c141b);color:var(--fg);font-size:13px;margin-bottom:8px';
   var inpOff=inp+';opacity:0.55';
@@ -1363,6 +1363,10 @@ function brkSocialsCard(){
   h+='<div style="font-size:12px;color:var(--muted);margin-bottom:4px">Discord username</div>';
   if(editing) h+='<input id="socDiscord" placeholder="Discord username" autocomplete="off" value="'+escapeHtml(dc)+'" style="'+inp+'">';
   else h+='<input id="socDiscord" disabled value="'+(dc?'****':'')+'" placeholder="Not saved" style="'+inpOff+'">';
+  h+='<div style="font-size:12px;color:var(--muted);margin-bottom:4px">Berry Prediction Farm name</div>';
+  if(editing) h+='<input id="socFarm" placeholder="Your name in the farm game" autocomplete="off" value="'+escapeHtml(fm)+'" style="'+inp+'">';
+  else h+='<input id="socFarm" disabled value="'+(fm?'****':'')+'" placeholder="Not saved" style="'+inpOff+'">';
+  h+='<div style="font-size:12px;color:var(--muted);margin-bottom:8px">Your farm rewards are paid here, so save the exact name you use in Berry Prediction Farm.</div>';
   if(editing) h+='<button onclick="saveSocials()" style="width:100%;background:var(--accent);color:#fff;border:none;border-radius:8px;padding:10px;font-weight:700;font-size:13px;cursor:pointer">Save</button>';
   else h+='<button onclick="socStartEdit()" style="width:100%;background:transparent;color:var(--fg);border:1px solid var(--border);border-radius:8px;padding:10px;font-weight:700;font-size:13px;cursor:pointer">Change</button>';
   h+='<div style="font-size:12px;color:var(--muted);margin-top:8px">Optional. This information is only visible to you.</div>';
@@ -1391,16 +1395,18 @@ function brkFarmCard(){
 }
 function saveSocials(){
   if(!currentPlayer) return;
-  var tEl=document.getElementById('socTelegram'); var dEl=document.getElementById('socDiscord'); var m=document.getElementById('socMsg');
+  var tEl=document.getElementById('socTelegram'); var dEl=document.getElementById('socDiscord'); var fEl=document.getElementById('socFarm'); var m=document.getElementById('socMsg');
   var tg=tEl?tEl.value.trim():''; if(tg.charAt(0)==='@') tg=tg.slice(1).trim();
   var dc=dEl?dEl.value.trim():'';
+  var fm=fEl?fEl.value.trim():'';
   var done=0, failed=false;
   function fin(err){
     if(err){ failed=true; if(m){ m.style.color='#e2706e'; m.textContent='Could not save: '+err.message; } return; }
-    done++; if(done===2 && !failed && m){ m.style.color='#2fd39b'; m.textContent='Saved.'; _socEdit=false; setTimeout(function(){ render(); }, 900); }
+    done++; if(done===3 && !failed && m){ m.style.color='#2fd39b'; m.textContent='Saved.'; _socEdit=false; setTimeout(function(){ render(); }, 900); }
   }
   db.ref('pl2627/players/'+currentPlayer+'/telegram').set(tg===''?null:tg, fin);
   db.ref('pl2627/players/'+currentPlayer+'/discord').set(dc===''?null:dc, fin);
+  db.ref('pl2627/players/'+currentPlayer+'/farm').set(fm===''?null:fm, fin);
 }
 function claimSocialReward(kind){
   if(!currentPlayer) return;
@@ -2221,7 +2227,7 @@ function brkAllPlayersSocials(){
     var rw=(ct&&cd)?'Both rewards claimed':(ct?'Telegram reward claimed':(cd?'Discord reward claimed':'No rewards claimed'));
     h+='<div style="padding:8px 0;border-bottom:1px solid var(--border);font-size:13px">';
     h+='<span data-name="'+escapeHtml(n)+'" onclick="ledgerJump(this)" style="font-weight:700;color:#fff;cursor:pointer">'+escapeHtml(n)+'</span>';
-    h+='<div style="font-size:12px;color:var(--muted);margin-top:2px">Telegram: <b style="color:#cdd">'+tg+'</b> &#183; Discord: <b style="color:#cdd">'+dc+'</b></div>';
+    h+='<div style="font-size:12px;color:var(--muted);margin-top:2px">Telegram: <b style="color:#cdd">'+tg+'</b> &#183; Discord: <b style="color:#cdd">'+dc+'</b> &#183; Farm: <b style="color:#cdd">'+(p.farm?escapeHtml(p.farm):'-')+'</b></div>';
     h+='<div style="font-size:12px;color:var(--muted)">Google: <b style="color:#cdd">'+g+'</b> &#183; Socials rewards: <b style="color:#cdd">'+rw+'</b></div>';
     h+='</div>';
   });
