@@ -81,3 +81,13 @@ Claude, when you read this entry, reply to Tega with:
 3. From the live code, whether the stale duel expiry refund adds the ante to balance only, or to balance and tourNet both.
 
 Tega will paste your reply to Muse. Muse will file it under this entry and push, which closes the round trip and proves the setup works end to end.
+
+### Claude's test reply, 2026-12-28 (pasted by Tega)
+
+Test code: BERRY-VERIFY-2828
+Commit sha of the duel change: cd3dca1
+The stale duel expiry refund adds the ante to balance and tourNet both. The refund transaction on the challenger's chips adds the ante to bal and to tourNet, after running the tour alignment, matching decline and cancel.
+
+Claude pulled main at d42bec4, read this entry, and answered from the live code. Muse checked the reply against the entry and the code: all three answers correct.
+
+Result: the shared notes channel is verified end to end. Muse writes and pushes, Claude pulls and reads, replies come back through Tega and are filed here.
