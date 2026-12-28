@@ -1569,7 +1569,11 @@ function calcPoints(pred, actual) {
   return { pts: 0, type: 'wrong' };
 }
 
+var _lbCache = null; // {players, preds, actuals, rows} - refs replaced wholesale by the Firebase listeners, so ref equality is a safe invalidation key
 function getLeaderboard() {
+  if(_lbCache && _lbCache.players === state.players && _lbCache.preds === state.predictions && _lbCache.actuals === state.actuals) {
+    return _lbCache.rows.map(function(r) { return Object.assign({}, r); });
+  }
   var players = Object.keys(state.players);
   var lb = players.map(function(name) {
     var preds = state.predictions[name] || {};
@@ -1591,7 +1595,8 @@ function getLeaderboard() {
     return { name: name, total: total, exact: exact, correct: correct, wrong: wrong, predicted: predicted };
   });
   lb.sort(function(a, b) { return b.total - a.total || b.exact - a.exact || a.name.localeCompare(b.name); });
-  return lb;
+  _lbCache = { players: state.players, preds: state.predictions, actuals: state.actuals, rows: lb };
+  return lb.map(function(r) { return Object.assign({}, r); });
 }
 
 // ========== TABS ==========
@@ -1606,13 +1611,22 @@ function switchTab(tab) {
 
 // ========== RENDER ==========
 var _renderTimer;
+var _renderQueuedAt = 0;
 function render(immediate) {
   if(!window._mwInit && currentPlayer) { window._mwInit = true; currentMW = getCurrentMW(); }
   if(!immediate) {
+    // Coalesce bursts of listener snapshots into one re-render: keep the 100ms
+    // debounce, but cap the total deferral at ~400ms so a steady stream of
+    // snapshots cannot keep postponing the rebuild (or each trigger its own).
+    var _now = Date.now();
+    if(!_renderQueuedAt) _renderQueuedAt = _now;
+    var _wait = (_now - _renderQueuedAt >= 400) ? 0 : 100;
     if(_renderTimer) clearTimeout(_renderTimer);
-    _renderTimer = setTimeout(function() { render(true); }, 100);
+    _renderTimer = setTimeout(function() { _renderTimer = null; _renderQueuedAt = 0; render(true); }, _wait);
     return;
   }
+  if(_renderTimer) { clearTimeout(_renderTimer); _renderTimer = null; }
+  _renderQueuedAt = 0;
   if(!currentPlayer) return;
   maybeRecordAdminUid();
   var sbN = document.getElementById('sbName'); if(sbN) sbN.textContent = currentPlayer;
@@ -4389,7 +4403,12 @@ function getPickDistribution(matchId) {
   return { home: home, draw: draw, away: away, total: total, teamHome: m.home, teamAway: m.away };
 }
 
+var _sbmCache = null; // {preds, actuals, vals} - depends only on state.predictions and state.actuals, both replaced wholesale by their listeners
 function getStatsByMW(player) {
+  if(!_sbmCache || _sbmCache.preds !== state.predictions || _sbmCache.actuals !== state.actuals) {
+    _sbmCache = { preds: state.predictions, actuals: state.actuals, vals: {} };
+  }
+  if(_sbmCache.vals[player]) return _sbmCache.vals[player].map(function(r) { return Object.assign({}, r); });
   var mwStats = {};
   PL_MATCHES.forEach(function(m) {
     var actual = state.actuals['m' + m.id]; if(!actual || actual.s1 === undefined) return;
@@ -4404,7 +4423,9 @@ function getStatsByMW(player) {
       else mwStats[m.mw].wrong++;
     }
   });
-  return Object.values(mwStats).sort(function(a, b) { return a.mw - b.mw; });
+  var rows = Object.values(mwStats).sort(function(a, b) { return a.mw - b.mw; });
+  _sbmCache.vals[player] = rows;
+  return rows.map(function(r) { return Object.assign({}, r); });
 }
 
 function getMWDuels(mw) {
@@ -4628,11 +4649,16 @@ function getTrashTalk() {
 var tickerIdx = 0;
 var tickerMsgs = [];
 var tickerTimer = null;
+var tickerActive = false;
+var tickerGen = 0;
 var tickerDotColors = ['#1d9e75', '#378ADD', '#e6a817', '#e24b4a', '#6c63ff'];
 
 function startTicker() {
-  tickerMsgs = getTrashTalk();
-  tickerIdx = 0;
+  var msgs = getTrashTalk();
+  if(msgs.length) tickerMsgs = msgs;
+  if(tickerActive) return;
+  if(!document.getElementById('tickerText')) return;
+  tickerActive = true;
   showTickerMsg();
 }
 
@@ -4640,15 +4666,19 @@ function showTickerMsg() {
   if(tickerTimer) clearTimeout(tickerTimer);
   var el = document.getElementById('tickerText');
   var dot = document.getElementById('tickerDot');
-  if(!el || !dot) return;
-  if(tickerMsgs.length === 0) return;
+  if(!el || !dot) { tickerActive = false; return; }
+  if(tickerMsgs.length === 0) { tickerActive = false; return; }
+  var gen = ++tickerGen;
   var msg = tickerMsgs[tickerIdx % tickerMsgs.length];
   dot.style.background = tickerDotColors[tickerIdx % tickerDotColors.length];
   el.innerHTML = '';
   var i = 0;
   function typeChar() {
-    if(i < msg.length) { el.innerHTML = msg.substring(0, i + 1); i++; setTimeout(typeChar, 25); }
-    else { tickerTimer = setTimeout(function() { tickerIdx++; showTickerMsg(); }, 4000); }
+    if(gen !== tickerGen) return;
+    var elNow = document.getElementById('tickerText');
+    if(!elNow) { tickerActive = false; return; }
+    if(i < msg.length) { elNow.innerHTML = msg.substring(0, i + 1); i++; setTimeout(typeChar, 25); }
+    else { tickerTimer = setTimeout(function() { if(gen !== tickerGen) return; tickerIdx++; showTickerMsg(); }, 4000); }
   }
   typeChar();
 }
@@ -5033,7 +5063,9 @@ renderPredict = function() {
 var profileView = null;
 var matchCentreId = null;
 
+var _cmwCache = null; // {actuals, rows} - depends only on state.actuals, replaced wholesale by its listener
 function getCompletedMWs() {
+  if(_cmwCache && _cmwCache.actuals === state.actuals) return _cmwCache.rows.slice();
   var byMw = {};
   PL_MATCHES.forEach(function(m) { (byMw[m.mw] = byMw[m.mw] || []).push(m); });
   var out = [];
@@ -5041,16 +5073,25 @@ function getCompletedMWs() {
     var all = byMw[mw].every(function(m) { var a = state.actuals['m' + m.id]; return a && a.s1 !== undefined; });
     if(all) out.push(parseInt(mw, 10));
   });
-  return out.sort(function(a, b) { return a - b; });
+  out.sort(function(a, b) { return a - b; });
+  _cmwCache = { actuals: state.actuals, rows: out };
+  return out.slice();
 }
 
+var _mwpCache = null; // {preds, actuals, vals} - depends only on state.predictions and state.actuals, both replaced wholesale by their listeners
 function getMWPoints(player, mw) {
+  if(!_mwpCache || _mwpCache.preds !== state.predictions || _mwpCache.actuals !== state.actuals) {
+    _mwpCache = { preds: state.predictions, actuals: state.actuals, vals: {} };
+  }
+  var key = JSON.stringify([player, mw]);
+  if(_mwpCache.vals[key] !== undefined) return _mwpCache.vals[key];
   var pts = 0;
   getMWMatches(mw).forEach(function(m) {
     var a = state.actuals['m' + m.id]; if(!a || a.s1 === undefined) return;
     var p = (state.predictions[player] || {})['m' + m.id]; if(!p || p.s1 === undefined) return;
     var r = calcPoints(p, a); if(r) pts += r.pts;
   });
+  _mwpCache.vals[key] = pts;
   return pts;
 }
 
