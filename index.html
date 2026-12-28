@@ -189,7 +189,9 @@ body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-
 /* Ticker */
 .ticker-wrap{background:linear-gradient(135deg, rgba(29,158,117,0.15), rgba(55,138,221,0.1));border:1px solid rgba(29,158,117,0.2);border-radius:10px;padding:10px 14px;margin-bottom:14px;display:flex;align-items:center;gap:10px;min-height:40px}
 .ticker-dot{width:8px;height:8px;border-radius:50%;flex-shrink:0}
-.ticker-text{font-size:13px;flex:1;min-height:18px}
+.ticker-text{font-size:13px;flex:1;min-height:18px;overflow:hidden}
+.ticker-track{display:inline-block;white-space:nowrap;will-change:transform;animation-name:tickerScroll;animation-timing-function:linear;animation-iteration-count:infinite}
+@keyframes tickerScroll{from{transform:translateX(0)}to{transform:translateX(-50%)}}
 
 /* Berry Telegram marquee */
 .berry-marquee{background:rgba(0,136,204,0.12);padding:6px 0;overflow:hidden;border-bottom:1px solid rgba(0,136,204,0.2)}
@@ -467,6 +469,11 @@ function panelAttrs(key, defaultOpen) {
   var open = (key in window._panelOpen) ? window._panelOpen[key] : !!defaultOpen;
   return ' data-panel="' + key + '"' + (open ? ' open' : '') + ' ontoggle="window._panelOpen[\'' + key + '\']=this.open"';
 }
+// Collapsible dashboard cards: header stays visible, body renders only when open; the choice is remembered across re-renders
+window._cardOpen = window._cardOpen || {};
+function cardOpen(key) { return (key in window._cardOpen) ? window._cardOpen[key] : true; }
+function toggleCard(key) { window._cardOpen[key] = !cardOpen(key); render(); }
+function cardChevron(key) { return '<span onclick="toggleCard(\'' + key + '\')" style="float:right;color:var(--muted);font-size:13px;cursor:pointer;padding:0 2px">' + (cardOpen(key) ? '&#9662;' : '&#9656;') + '</span>'; }
 var FOUNDER_CUTOFF = new Date('2026-08-21T20:00:00+01:00').getTime(); // joined before PL kickoff = Berry First Airborne I (originals only)
 function isFounder(player) {
   var p = state.players[player];
@@ -4652,53 +4659,42 @@ function getTrashTalk() {
   return msgs.slice(0, 14);
 }
 
-var tickerIdx = 0;
 var tickerMsgs = [];
-var tickerTimer = null;
-var tickerActive = false;
-var tickerGen = 0;
-var tickerDotColors = ['#1d9e75', '#378ADD', '#e6a817', '#e24b4a', '#6c63ff'];
+var tickerTextCache = '';
+var tickerDuration = 0;
+var tickerStartedAt = 0;
 
+// Scrolling ticker: one line with every message joined by a strawberry, the string doubled in the track so the translateX(0 to -50%) loop is seamless.
+// tickerStartedAt is set once only; a rebuilt element gets a negative animation-delay for the time already elapsed, so re-renders resume mid-scroll instead of restarting.
 function startTicker() {
-  var msgs = getTrashTalk();
-  if(msgs.length) tickerMsgs = msgs;
-  if(tickerActive) return;
-  if(!document.getElementById('tickerText')) return;
-  tickerActive = true;
-  showTickerMsg();
-}
-
-function showTickerMsg() {
-  if(tickerTimer) clearTimeout(tickerTimer);
   var el = document.getElementById('tickerText');
-  var dot = document.getElementById('tickerDot');
-  if(!el || !dot) { tickerActive = false; return; }
-  if(tickerMsgs.length === 0) { tickerActive = false; return; }
-  var gen = ++tickerGen;
-  var msg = tickerMsgs[tickerIdx % tickerMsgs.length];
-  dot.style.background = tickerDotColors[tickerIdx % tickerDotColors.length];
-  el.innerHTML = '';
-  var i = 0;
-  function typeChar() {
-    if(gen !== tickerGen) return;
-    var elNow = document.getElementById('tickerText');
-    if(!elNow) { tickerActive = false; return; }
-    if(i < msg.length) { elNow.innerHTML = msg.substring(0, i + 1); i++; setTimeout(typeChar, 25); }
-    else { tickerTimer = setTimeout(function() { if(gen !== tickerGen) return; tickerIdx++; showTickerMsg(); }, 4000); }
+  if(!el) return;
+  if(!tickerTextCache) {
+    var msgs = getTrashTalk();
+    if(msgs.length) tickerMsgs = msgs;
+    if(!tickerMsgs.length) return;
+    var sep = '  🍓  ';
+    var half = tickerMsgs.join(sep) + sep;
+    tickerTextCache = half + half;
+    tickerDuration = Math.max(10, Math.round((half.length * 7.5) / 60)); // half-width at about 7.5px per character, scrolled at about 60px per second
+    tickerStartedAt = Date.now();
   }
-  typeChar();
+  var delay = -(((Date.now() - tickerStartedAt) / 1000) % tickerDuration);
+  el.innerHTML = '<span class="ticker-track" style="animation-duration:' + tickerDuration + 's;animation-delay:' + delay.toFixed(1) + 's">' + tickerTextCache + '</span>';
 }
 
 
 function liveScoresHTML(){
   var ls = state.liveScores || {}; var keys = Object.keys(ls).filter(function(k){ var x=ls[k]; return x && x.s1!==undefined && !(state.actuals && state.actuals[k]); });
   if(!keys.length) return '';
-  var h='<style>@keyframes livePulse{0%,100%{opacity:1;box-shadow:0 0 0 0 rgba(226,75,74,.7),0 0 18px rgba(226,75,74,.8)}50%{opacity:.75;box-shadow:0 0 0 6px rgba(226,75,74,0),0 0 4px rgba(226,75,74,.3)}}@keyframes liveDot{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.4;transform:scale(.8)}}</style><div class="card" style="border:1px solid #e24b4a;box-shadow:0 0 18px rgba(226,75,74,.35)"><h3 style="color:#e24b4a"><span style="display:inline-block;background:#e24b4a;color:#fff;border-radius:999px;padding:2px 10px;animation:livePulse 1.2s infinite"><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:#fff;animation:liveDot 1.2s infinite;vertical-align:middle;margin-right:6px"></span>LIVE</span> <span style="color:var(--muted);font-size:11px">provisional, next update <span id="liveCountdown">--:--</span></span></h3>';
+  var h='<style>@keyframes livePulse{0%,100%{opacity:1;box-shadow:0 0 0 0 rgba(226,75,74,.7),0 0 18px rgba(226,75,74,.8)}50%{opacity:.75;box-shadow:0 0 0 6px rgba(226,75,74,0),0 0 4px rgba(226,75,74,.3)}}@keyframes liveDot{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.4;transform:scale(.8)}}</style><div class="card" style="border:1px solid #e24b4a;box-shadow:0 0 18px rgba(226,75,74,.35)"><h3 style="color:#e24b4a"><span style="display:inline-block;background:#e24b4a;color:#fff;border-radius:999px;padding:2px 10px;animation:livePulse 1.2s infinite"><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:#fff;animation:liveDot 1.2s infinite;vertical-align:middle;margin-right:6px"></span>LIVE</span> <span style="color:var(--muted);font-size:11px">provisional, next update <span id="liveCountdown">--:--</span></span>' + cardChevron('livescores') + '</h3>';
+  if(cardOpen('livescores')){
   keys.forEach(function(k){ var x=ls[k]; var m=PL_MATCHES.filter(function(mm){return 'm'+mm.id===k;})[0]; if(!m) return;
     var pred=(state.predictions[currentPlayer]||{})[k]; var r=pred?calcPoints(pred,x):null;
     h+='<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--border)"><span style="flex:1;text-align:right">'+m.home+'</span><b>'+x.s1+' - '+x.s2+'</b><span style="flex:1">'+m.away+'</span><span style="color:#e24b4a;font-size:12px">'+(x.minute||'')+"'</span></div>";
     if(pred) h+='<div style="font-size:11px;color:var(--muted);text-align:center;padding:4px 0">Your pick '+pred.s1+'-'+pred.s2+(r?' &middot; +'+r.pts+' provisional':'')+'</div>';
   });
+  }
   setTimeout(function(){ function tick(){ var el=document.getElementById('liveCountdown'); if(!el) return; if(!window._lastLiveAt) { el.textContent='--:--'; return; } var target=window._lastLiveAt+300000; var d=Math.max(0,Math.floor((target-Date.now())/1000)); el.textContent=Math.floor(d/60)+':'+String(d%60).padStart(2,'0'); } tick(); if(window._liveCd) clearInterval(window._liveCd); window._liveCd=setInterval(tick,1000); },50);
   return h+'</div>';
 }
@@ -4752,13 +4748,17 @@ renderDashboard = function() {
   h += '<div class="wallet-card">';
   h += '<div class="wallet-header"><div class="wallet-label">&#127827; BerryCoins wallet</div>';
   if(predBonus > 0 || loginB > 0) h += '<div class="wallet-trend" style="color:#1d9e75">&#8593; +' + (predBonus + loginB) + ' bonus</div>';
+  h += cardChevron('wallet');
   h += '</div>';
+  if(cardOpen('wallet')){
   h += '<div class="wallet-amount"><span class="icon">&#127827;</span><span class="num">' + myCoins + '</span><span class="label">BerryCoins</span></div>';
   h += '<div class="wallet-breakdown">';
   h += '<div><div class="wb-label">Predictions</div><div class="wb-val">' + me.total + '</div></div>';
   h += '<div><div class="wb-label">Streak bonus</div><div class="wb-val wb-green">+' + predBonus + '</div></div>';
   h += '<div><div class="wb-label">Login bonus</div><div class="wb-val wb-amber">+' + loginB + '</div></div>';
-  h += '</div></div>';
+  h += '</div>';
+  }
+  h += '</div>';
   syncBerryCoins();
 
   // Rank progress strip
@@ -4775,7 +4775,8 @@ renderDashboard = function() {
     // Redeem rewards card — five options, per-tier locking
   var pendMine = hasPendingRedemption(currentPlayer);
   h += '<div style="background:rgba(29,158,117,0.08);border:1px solid rgba(29,158,117,0.2);border-radius:10px;padding:14px;margin-bottom:14px">';
-  h += '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:2px"><div style="font-size:13px;font-weight:600">&#127873; Redeem rewards &#128522;</div><span onclick="showHowToEarn()" style="font-size:11px;padding:3px 9px;border-radius:6px;border:1px solid var(--border);color:var(--blue);cursor:pointer">&#8505;&#65039; How to earn</span></div>';
+  h += '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:2px"><div style="font-size:13px;font-weight:600">&#127873; Redeem rewards &#128522;</div><span onclick="showHowToEarn()" style="font-size:11px;padding:3px 9px;border-radius:6px;border:1px solid var(--border);color:var(--blue);cursor:pointer">&#8505;&#65039; How to earn</span>' + cardChevron('redeem') + '</div>';
+  if(cardOpen('redeem')){
   h += '<div style="font-size:10px;color:var(--muted);margin-bottom:10px">Your balance: ' + myCoins.toLocaleString() + ' &#127827;</div>';
   if(pendMine) h += '<div style="font-size:10px;color:#e6a817;text-align:center;margin-bottom:10px">&#9203; You have a pending request awaiting review</div>';
   ['Airtime','Data'].forEach(function(grp){
@@ -4797,12 +4798,14 @@ renderDashboard = function() {
     h += '</div>';
   });
   h += '<div style="font-size:10px;color:var(--muted);text-align:center;margin-top:6px">Tap a reward, enter the number to credit &mdash; an email opens to the Bank. Coins deduct after approval.</div>';
+  }
   h += '</div>';
 
   // My redeem history (player)
   var myReds = getMyRedemptions(currentPlayer);
   if(myReds.length > 0) {
-    h += '<div class="card"><h3>&#128220; My redeem history</h3>';
+    h += '<div class="card"><h3>&#128220; My redeem history' + cardChevron('redeemhistory') + '</h3>';
+    if(cardOpen('redeemhistory')){
     myReds.forEach(function(x){
       var map = {
         pending:   ['#e6a817', 'Pending'],
@@ -4817,6 +4820,7 @@ renderDashboard = function() {
       h += '<span style="background:' + m[0] + '22;color:' + m[0] + ';font-size:11px;font-weight:600;padding:3px 10px;border-radius:6px">' + m[1] + '</span>';
       h += '</div>';
     });
+    }
     h += '</div>';
   }
 
@@ -4836,7 +4840,8 @@ renderDashboard = function() {
   h += '<div class="ticker-wrap"><div class="ticker-dot" id="tickerDot" style="background:#1d9e75"></div><div class="ticker-text" id="tickerText"></div></div>';
 
   // Leaderboard with prediction points + BerryCoins badge
-  h += '<div class="card"><h3>&#127942; Leaderboard</h3>';
+  h += '<div class="card"><h3>&#127942; Leaderboard' + cardChevron('leaderboard') + '</h3>';
+  if(cardOpen('leaderboard')){
   if(lb.length === 0) {
     h += '<div style="text-align:center;color:var(--muted);padding:16px;font-size:13px">No players yet. Share the link!</div>';
   } else {
@@ -4849,6 +4854,7 @@ renderDashboard = function() {
     });
     if(lb.length > 5) h += '<div style="text-align:center;padding:8px"><span style="color:var(--blue);font-size:13px;cursor:pointer" onclick="switchTab(\x27leaderboard\x27)">View all &#8594;</span></div>';
   }
+  }
   h += '</div>';
 
   // MW Duels - find latest MW with results
@@ -4860,7 +4866,8 @@ renderDashboard = function() {
   if(duelMW > 0) {
     var duels = getMWDuels(duelMW);
     if(duels.length > 0) {
-      h += '<div class="card"><h3>&#9876;&#65039; MW' + duelMW + ' Duels</h3>';
+      h += '<div class="card"><h3>&#9876;&#65039; MW' + duelMW + ' Duels' + cardChevron('duels') + '</h3>';
+      if(cardOpen('duels')){
       h += '<div style="font-size:11px;color:var(--muted);margin-bottom:8px">Random 1v1 pairings each matchweek</div>';
       duels.forEach(function(d) {
         if(d.bye) { h += '<div style="font-size:12px;color:var(--muted);padding:6px 0">' + d.p1 + ' has a bye</div>'; return; }
@@ -4872,13 +4879,15 @@ renderDashboard = function() {
         h += '<span style="flex:1;font-size:13px;text-align:right;' + (w===2?'font-weight:600;color:var(--accent)':'') + '">' + d.p2 + '</span>';
         h += '</div>';
       });
+      }
       h += '</div>';
     }
   }
 
   // H2H selector
   if(lb.length >= 2) {
-    h += '<div class="card"><h3>&#129354; Head to Head</h3>';
+    h += '<div class="card"><h3>&#129354; Head to Head' + cardChevron('h2h') + '</h3>';
+    if(cardOpen('h2h')){
     h += '<div style="font-size:12px;color:var(--muted);margin-bottom:8px">Tap a player to compare with you</div>';
     var others = lb.filter(function(p) { return p.name !== currentPlayer; });
     h += '<div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px">';
@@ -4907,13 +4916,15 @@ renderDashboard = function() {
       }
       h += '</div>';
     }
+    }
     h += '</div>';
   }
 
   // My stats by MW
   var mwStats = getStatsByMW(currentPlayer);
   if(mwStats.length > 0) {
-    h += '<div class="card"><h3>&#128200; Your Stats by Matchweek</h3>';
+    h += '<div class="card"><h3>&#128200; Your Stats by Matchweek' + cardChevron('mwstats') + '</h3>';
+    if(cardOpen('mwstats')){
     h += '<div style="display:flex;flex-wrap:wrap;gap:4px">';
     mwStats.forEach(function(s) {
       var pct = s.total > 0 ? Math.round(((s.exact + s.correct) / s.total) * 100) : 0;
@@ -4924,11 +4935,15 @@ renderDashboard = function() {
       h += '<div style="font-size:8px;color:var(--muted)">' + pct + '%</div>';
       h += '</div>';
     });
-    h += '</div></div>';
+    h += '</div>';
+    }
+    h += '</div>';
   }
 
   // Player count
-  h += '<div class="card" style="text-align:center"><div style="font-size:28px;margin-bottom:4px">&#128101;</div><div style="font-size:14px">' + Object.keys(state.players).length + ' players joined</div><div style="font-size:12px;color:var(--muted);margin-top:4px">Share: berrypredictions.com</div></div>';
+  h += '<div class="card" style="text-align:center">' + cardChevron('players');
+  if(cardOpen('players')) h += '<div style="font-size:28px;margin-bottom:4px">&#128101;</div><div style="font-size:14px">' + Object.keys(state.players).length + ' players joined</div><div style="font-size:12px;color:var(--muted);margin-top:4px">Share: berrypredictions.com</div>';
+  h += '</div>';
 
   return h;
 };
