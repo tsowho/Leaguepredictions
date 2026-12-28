@@ -4671,6 +4671,7 @@ var tickerStartedAt = 0;
 function startTicker() {
   var el = document.getElementById('tickerText');
   if(!el) return;
+  if(tickerTextCache && el.querySelector('.ticker-track')) return; // a live track is already scrolling; leave it alone
   if(!tickerTextCache) {
     var msgs = getTrashTalk();
     if(msgs.length) tickerMsgs = msgs;
@@ -5488,7 +5489,7 @@ var _afterRender = render;
 var _oldRenderFn = render;
 render = function(immediate) {
   _oldRenderFn(immediate);
-  if(immediate && currentTab === 'dashboard' && currentLeague === 'pl') {
+  if(currentTab === 'dashboard' && currentLeague === 'pl') {
     setTimeout(startTicker, 100);
   }
 };
