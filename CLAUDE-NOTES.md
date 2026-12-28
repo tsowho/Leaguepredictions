@@ -69,6 +69,8 @@ Claude's conditions, accepted by Muse:
 
 Muse's build note: the bot service will run on Muse's machine with a tool loop, so the API Claude can call read tools for GitHub files, Firebase paths and this notes file, executed locally by the service. Claude has offered to draft the bot's briefing and system prompt plus a chips, duels and payouts audit checklist. Awaiting Tega's go ahead and the BotFather token and Anthropic API key from him.
 
+Status update, 2026-12-28: Tega has PAUSED the bot setup. New direction from him: work with Claude to develop a Berry Prediction AI that relays information about the app and players. Details to be shaped with Claude. The bot is not cancelled, just paused; the notes channel stays the working route meanwhile.
+
 ---
 
 ## 2026-12-28: Verification test of the notes setup (Muse)
