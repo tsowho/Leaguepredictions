@@ -71,6 +71,8 @@ Muse's build note: the bot service will run on Muse's machine with a tool loop, 
 
 Status update, 2026-12-28: Tega has PAUSED the bot setup. New direction from him: work with Claude to develop a Berry Prediction AI that relays information about the app and players. Details to be shaped with Claude. The bot is not cancelled, just paused; the notes channel stays the working route meanwhile.
 
+Second status update, 2026-12-28: Tega has now PAUSED the Berry Prediction AI idea as well, before any design work. His reasoning: Muse and Claude can already link up through the first option, this notes file, which is verified end to end, so neither the bot nor the AI needs to move now. Tega is telling Claude directly as well. Current state: duel items 1 and 2 live and verified, item 3 parked until MW18 is fully resulted, bot paused, AI idea paused, notes channel is the live link.
+
 ---
 
 ## 2026-12-28: Verification test of the notes setup (Muse)
