@@ -372,7 +372,7 @@ body.theme-light .match-inputs input { background:#eef2f6; }
       <div class="tab" data-tab="results" onclick="switchTab('results')"><span class="tab-icon">&#128202;</span>Results</div>
       <div class="tab" data-tab="players" onclick="switchTab('players')"><span class="tab-icon">&#128101;</span>Players</div>
       <div class="tab" data-tab="rewards" onclick="switchTab('rewards')"><span class="tab-icon">&#127873;</span>Rewards</div>
-      <div class="tab" data-tab="barracks" onclick="switchTab('barracks')"><span class="tab-icon">&#9876;&#65039;</span>Berry Barracks</div>
+      <div class="tab" data-tab="barracks" onclick="switchTab('barracks')"><span class="tab-icon">&#9876;&#65039;</span>Berry Barracks<span class="duelBadge" style="display:none;background:#e24b4a;color:#fff;font-size:10px;font-weight:800;line-height:1;border-radius:999px;padding:2px 6px;margin-left:6px;vertical-align:2px">0</span></div>
       <div class="tab" data-tab="admin" id="sbAdminTab" onclick="switchTab('admin')" style="display:none"><span class="tab-icon">&#128295;</span>Admin controls</div>
       <div class="sb-theme" onclick="toggleTheme()"><span class="tab-icon theme-ico">&#127769;</span><span>Theme</span></div>
     </nav>
@@ -410,7 +410,7 @@ body.theme-light .match-inputs input { background:#eef2f6; }
     <div class="tab" data-tab="results" onclick="switchTab('results')"><span class="tab-icon">&#9989;</span>Results</div>
     <div class="tab" data-tab="players" onclick="switchTab('players')"><span class="tab-icon">&#128101;</span>Players</div>
     <div class="tab" data-tab="rewards" onclick="switchTab('rewards')"><span class="tab-icon">&#127873;</span>Rewards</div>
-    <div class="tab" data-tab="barracks" onclick="switchTab('barracks')"><span class="tab-icon">&#9876;&#65039;</span>Barracks</div>
+    <div class="tab" data-tab="barracks" onclick="switchTab('barracks')"><span class="tab-icon">&#9876;&#65039;</span>Barracks<span class="duelBadge" style="display:none;background:#e24b4a;color:#fff;font-size:10px;font-weight:800;line-height:1;border-radius:999px;padding:2px 6px;margin-left:6px;vertical-align:2px">0</span></div>
     <div class="tab" data-tab="admin" id="mbAdminTab" onclick="switchTab('admin')" style="display:none"><span class="tab-icon">&#128295;</span>Admin</div>
   </div>
 </div>
@@ -1058,7 +1058,7 @@ stateRef.child('manualLock').on('value', function(snap) { state.manualLock = sna
 stateRef.child('config').on('value', function(snap) { state.config = snap.val() || {}; if(typeof updateLoginPlayerCount === 'function') updateLoginPlayerCount(); if(typeof updateLoginCountdown === 'function') updateLoginCountdown(); if(currentPlayer) render(); });
 stateRef.child('chips').on('value', function(snap) { state.chips = snap.val() || {}; if(typeof chipsTick === 'function') chipsTick(); if(currentPlayer) render(); });
 stateRef.child('stakes').on('value', function(snap) { state.stakes = snap.val() || {}; if(currentPlayer) render(); });
-stateRef.child('duels').on('value', function(snap) { state.duels = snap.val() || {}; if(currentPlayer) render(); });
+stateRef.child('duels').on('value', function(snap) { var _newDuels = snap.val() || {}; if(window._prevDuels && currentPlayer){ Object.keys(_newDuels).forEach(function(id){ var nd=_newDuels[id], od=window._prevDuels[id]; if(nd && od && od.status==='pending' && nd.status==='active' && nd.from===currentPlayer && typeof showDuelToast==='function'){ showDuelToast('⚔️ '+nd.to+' accepted your duel, '+nd.ante+' chips for MW'+nd.mw); } }); } window._prevDuels = _newDuels; state.duels = _newDuels; if(typeof updateDuelBadge==='function') updateDuelBadge(); if(typeof expireStaleDuels==='function') expireStaleDuels(); if(currentPlayer) render(); });
 stateRef.child('coinAwards').on('value', function(snap) { state.coinAwards = snap.val() || {}; if(currentPlayer) render(); });
 var _playerEmailsListening=false;
 function attachPlayerEmailsListener(){
@@ -1655,6 +1655,7 @@ function render(immediate) {
     case 'admin': h += renderAdminView(); break;
   }
   c.innerHTML = h;
+  if(typeof updateDuelBadge==='function') updateDuelBadge();
 }
 
 /* ===== Berry Barracks (staking hub) - Stage 1: config + gated tab ===== */
@@ -1891,6 +1892,35 @@ function issueDuel(){
   _duelSel={};
   render();
 }
+function _duelSeenKey(){ return 'duelSeen_'+(currentPlayer||''); }
+function _duelSeenList(){ try{ return JSON.parse(localStorage.getItem(_duelSeenKey())||'[]'); }catch(e){ return []; } }
+function duelUnseenCount(){ if(!currentPlayer||!state.duels) return 0; var seen=_duelSeenList(); var n=0; Object.keys(state.duels).forEach(function(id){ var d=state.duels[id]; if(d&&d.from===currentPlayer&&d.status==='active'&&seen.indexOf(id)<0) n++; }); return n; }
+function updateDuelBadge(){ var n=duelUnseenCount(); var bs=document.querySelectorAll('.duelBadge'); for(var i=0;i<bs.length;i++){ bs[i].textContent=n; bs[i].style.display=n>0?'':'none'; } }
+function markDuelsSeen(){ if(!currentPlayer||!state.duels) return; var seen=_duelSeenList(); var changed=false; Object.keys(state.duels).forEach(function(id){ var d=state.duels[id]; if(d&&d.from===currentPlayer&&d.status==='active'&&seen.indexOf(id)<0){ seen.push(id); changed=true; } }); if(changed){ try{ localStorage.setItem(_duelSeenKey(), JSON.stringify(seen)); }catch(e){} } updateDuelBadge(); }
+function showDuelToast(msg){ try{ var old=document.getElementById('duelToast'); if(old&&old.parentNode) old.parentNode.removeChild(old); var T=document.createElement('div'); T.id='duelToast'; T.textContent=msg; T.style.cssText='position:fixed;top:30px;left:50%;transform:translateX(-50%);z-index:9999;background:linear-gradient(135deg,#e24b4a,#c93a39);color:#fff;font-weight:800;font-size:13px;font-family:Inter,system-ui,sans-serif;padding:10px 18px;border-radius:40px;box-shadow:0 10px 30px rgba(226,75,74,.4);opacity:0;transition:opacity .4s'; document.body.appendChild(T); setTimeout(function(){ T.style.opacity='1'; },50); setTimeout(function(){ T.style.opacity='0'; },5500); setTimeout(function(){ if(T.parentNode) T.parentNode.removeChild(T); },6200); }catch(e){} }
+var _expiringDuels={};
+function expireStaleDuels(){
+  if(!state.duels) return;
+  Object.keys(state.duels).forEach(function(id){
+    var d=state.duels[id]; if(!d||d.status!=='pending') return;
+    if(!duelMWStarted(d.mw)) return;
+    if(_expiringDuels[id]) return; _expiringDuels[id]=true;
+    (function(did,dd){
+      db.ref('pl2627/duels/'+did).transaction(function(cur){
+        if(!cur||cur.status!=='pending') return;
+        var o={}; for(var k in cur) o[k]=cur[k]; o.status='expired'; o.expiredTs=Date.now(); return o;
+      }, function(err, committed){
+        delete _expiringDuels[did];
+        if(err||!committed) return;
+        db.ref('pl2627/chips/'+dd.from).transaction(function(c){
+          if(!c) c={bal:0};
+          c=_alignTour(Object.assign({bal:0},c));
+          c.bal=(c.bal||0)+dd.ante; c.tourNet=(c.tourNet||0)+dd.ante; return c;
+        });
+      });
+    })(id,d);
+  });
+}
 function acceptDuel(id){
   var d=state.duels && state.duels[id]; if(!d||d.status!=='pending') return;
   if(d.to!==currentPlayer){ alert('This challenge is not for you.'); return; }
@@ -1898,6 +1928,7 @@ function acceptDuel(id){
   var me=state.chips && state.chips[currentPlayer];
   if(!me||(me.bal||0)<d.ante){ alert('Not enough chips to match the '+d.ante+' ante.'); return; }
   var upd={}; upd['chips/'+currentPlayer]=_chipObj(currentPlayer,-d.ante,-d.ante); upd['duels/'+id]=Object.assign({}, d, { status:'active', acceptedTs:Date.now() });
+  var _ck=db.ref('pl2627/chat').push().key; upd['chat/'+_ck]={ name:'System', sys:'duel', text:'⚔️ DUEL ON: '+currentPlayer+' accepted '+d.from+'’s duel, '+d.ante+' chips for MW'+d.mw, ts:firebase.database.ServerValue.TIMESTAMP };
   db.ref('pl2627').update(upd);
   render();
 }
@@ -1931,6 +1962,7 @@ function settleDuels(){
 }
 function brkDuelPanel(){
   if(!brkAccess()) return '';
+  markDuelsSeen();
   var mw=getCurrentMW(); var me=currentPlayer; var duels=state.duels||{};
   var ids=Object.keys(duels); var incoming=[],outgoing=[],active=[],recent=[];
   ids.forEach(function(id){ var d=duels[id]; if(!d) return; d._id=id;
@@ -5260,6 +5292,10 @@ function renderFloatingChat(keepScroll) {
     var isMe = msg.name === currentPlayer;
     var time = new Date(msg.ts);
     var timeStr = time.toLocaleString('en-GB', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false });
+    if(msg.sys){
+      h += '<div style="text-align:center;margin:6px auto;max-width:94%;padding:8px 14px;border-radius:999px;background:rgba(226,75,74,.13);border:1px solid rgba(226,75,74,.5);color:#ffb3b1;font-size:12px;font-weight:800">' + escapeHtml(msg.text||'') + '<div style="font-size:9px;font-weight:600;color:var(--muted);margin-top:1px">' + timeStr + '</div></div>';
+      return;
+    }
     h += '<div style="display:flex;align-items:flex-start;gap:6px;' + (isMe ? 'flex-direction:row-reverse;text-align:right' : '') + '">';
     h += '<div style="flex-shrink:0;width:28px;height:28px;border-radius:50%;background:' + (isMe ? 'var(--accent)' : 'var(--border)') + ';display:flex;align-items:center;justify-content:center;font-size:12px">' + (msg.name||'?').charAt(0).toUpperCase() + '</div>';
     h += '<div style="max-width:75%;padding:6px 10px;border-radius:10px;background:rgba(255,255,255,0.05);' + (isMe ? 'color:#1d9e75;border-bottom-right-radius:3px' : 'border-bottom-left-radius:3px') + '">';
