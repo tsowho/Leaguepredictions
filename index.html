@@ -3066,7 +3066,9 @@ function brkAdminRedemptions(){
       done.slice(0, 20).forEach(function(x){
         var col = x.status === 'fulfilled' ? '#1d9e75' : '#e24b4a';
         var lbl = x.status === 'fulfilled' ? 'Credited' : 'Rejected';
-        h += '<div style="display:flex;justify-content:space-between;align-items:center;padding:6px 0;font-size:12px"><span>' + x.player + ' &middot; ' + x.reward + (x.phone ? '<br><span style="font-size:11px;color:var(--muted)">&#128222; ' + x.phone + '</span>' : '') + '</span><span style="color:' + col + ';font-weight:600">' + lbl + '</span></div>';
+        var whenTs = x.status === 'fulfilled' ? (x.fulfilledAt || x.approvedAt || x.ts) : (x.approvedAt || x.ts);
+        var when = whenTs ? new Date(whenTs).toLocaleString('en-GB', { day:'numeric', month:'short', year:'numeric', hour:'2-digit', minute:'2-digit' }) : '';
+        h += '<div style="display:flex;justify-content:space-between;align-items:center;padding:6px 0;font-size:12px"><span>' + x.player + ' &middot; ' + x.reward + (x.phone ? '<br><span style="font-size:11px;color:var(--muted)">&#128222; ' + x.phone + '</span>' : '') + '</span><span style="text-align:right"><span style="color:' + col + ';font-weight:600">' + lbl + '</span>' + (when ? '<br><span style="font-size:11px;color:var(--muted)">' + when + '</span>' : '') + '</span></div>';
       });
     }
     h += '</div></details>';
