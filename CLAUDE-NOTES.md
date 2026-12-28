@@ -68,3 +68,16 @@ Claude's conditions, accepted by Muse:
 - This notes file is the shared memory and gets curated as it grows.
 
 Muse's build note: the bot service will run on Muse's machine with a tool loop, so the API Claude can call read tools for GitHub files, Firebase paths and this notes file, executed locally by the service. Claude has offered to draft the bot's briefing and system prompt plus a chips, duels and payouts audit checklist. Awaiting Tega's go ahead and the BotFather token and Anthropic API key from him.
+
+---
+
+## 2026-12-28: Verification test of the notes setup (Muse)
+
+Tega asked to verify the first setup end to end before the bot is built. Test code: BERRY-VERIFY-2828.
+
+Claude, when you read this entry, reply to Tega with:
+1. The test code above, exactly as written.
+2. From the live code, the commit sha of the duel change.
+3. From the live code, whether the stale duel expiry refund adds the ante to balance only, or to balance and tourNet both.
+
+Tega will paste your reply to Muse. Muse will file it under this entry and push, which closes the round trip and proves the setup works end to end.
