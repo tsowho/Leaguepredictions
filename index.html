@@ -461,6 +461,12 @@ var ADMIN = 'Baba';
 var ADMIN_UID = 'V6lCkCrqBYMLiyToRfcOGfMQC3P2'; // Firebase UID of the admin Google account; only this account unlocks admin
 function isAdminAuthed(){ return !!adminUid && (!ADMIN_UID || adminUid===ADMIN_UID); }
 function requireAdminAuth(){ if(ADMIN_UID && !isAdminAuthed()){ alert('Sign in as admin first. Use the Sign in with Google button at the top of the page.'); return false; } return true; }
+// Collapsible panels: remember the user's open/closed choice across re-renders
+window._panelOpen = window._panelOpen || {};
+function panelAttrs(key, defaultOpen) {
+  var open = (key in window._panelOpen) ? window._panelOpen[key] : !!defaultOpen;
+  return ' data-panel="' + key + '"' + (open ? ' open' : '') + ' ontoggle="window._panelOpen[\'' + key + '\']=this.open"';
+}
 var FOUNDER_CUTOFF = new Date('2026-08-21T20:00:00+01:00').getTime(); // joined before PL kickoff = Berry First Airborne I (originals only)
 function isFounder(player) {
   var p = state.players[player];
@@ -2791,7 +2797,7 @@ function brkLiveDashboardPanel(){
     if(diff<0) return '<span style="color:#e24b4a">&#9660; '+diff+' vs previous</span>';
     return '<span style="color:var(--muted)">No change vs previous</span>';
   }
-  h+='<details class="card" style="border-color:rgba(47,211,155,0.4)" open><summary style="color:#2fd39b;font-weight:700;cursor:pointer">&#128202; Live Dashboard and Reports</summary><div style="margin-top:10px">';
+  h+='<details class="card" style="border-color:rgba(47,211,155,0.4)"'+panelAttrs('livedash', true)+'><summary style="color:#2fd39b;font-weight:700;cursor:pointer">&#128202; Live Dashboard and Reports</summary><div style="margin-top:10px">';
   h+='<div style="display:flex;flex-wrap:wrap;gap:8px">';
   h+=tile('Total players', total, '');
   h+=tile('Linked', linked, pct+'% of players');
@@ -2805,7 +2811,7 @@ function brkLiveDashboardPanel(){
   h+='<b>Management summary</b><br>'+summaryLines.map(function(l){ return '&#8226; '+escapeHtml(l); }).join('<br>');
   h+='</div>';
   h+='<div style="display:flex;gap:8px;margin-top:10px"><button onclick="dashCopySummary()" style="flex:1;padding:8px;border-radius:8px;border:1px solid var(--border);background:#0c141b;color:#e8eef0;font-size:12px;font-weight:600;cursor:pointer">Copy summary</button><button onclick="dashDownloadCsv()" style="flex:1;padding:8px;border-radius:8px;border:1px solid var(--border);background:#0c141b;color:#e8eef0;font-size:12px;font-weight:600;cursor:pointer">Download activity table (CSV)</button></div>';
-  h+='<details style="margin-top:12px;background:rgba(226,75,74,0.06);border:1px solid rgba(226,75,74,0.35);border-radius:10px;padding:10px 12px"><summary style="font-size:12px;font-weight:700;color:#e24b4a;cursor:pointer">3 January risk watch: '+(total-linked)+' players not linked, '+riskRows.length+' with points or coins at stake</summary><div style="margin-top:8px">';
+  h+='<details style="margin-top:12px;background:rgba(226,75,74,0.06);border:1px solid rgba(226,75,74,0.35);border-radius:10px;padding:10px 12px"'+panelAttrs('riskwatch', false)+'><summary style="font-size:12px;font-weight:700;color:#e24b4a;cursor:pointer">3 January risk watch: '+(total-linked)+' players not linked, '+riskRows.length+' with points or coins at stake</summary><div style="margin-top:8px">';
   if(riskRows.length){
     riskRows.forEach(function(r, i){ h+='<div style="display:flex;justify-content:space-between;font-size:12px;padding:3px 0;border-bottom:1px solid var(--border)"><span>'+(i+1)+'. '+escapeHtml(r.name)+'</span><span style="color:var(--muted)">'+r.pts+' pts &#183; '+r.coins.toLocaleString()+' BerryCoins</span></div>'; });
   } else {
@@ -2837,7 +2843,7 @@ function brkLiveDashboardPanel(){
     h+='</table></div>';
     h+='<div style="font-size:10px;color:var(--muted);margin-top:6px">Chat counts cover the recent chat history the app loads. Last active uses app presence and chat.</div>';
     var warnStyle=(nextKo && (nextKo-now)<24*3600000 && notPred.length)?'color:#e24b4a':'color:#f3c04b';
-    h+='<details style="margin-top:12px"><summary style="font-size:12px;font-weight:700;'+warnStyle+';cursor:pointer">No predictions yet for MW'+currentMW+' ('+notPred.length+')'+(koText?(' &#183; '+koText):'')+'</summary><div style="font-size:11px;color:var(--muted);margin-top:6px;line-height:1.7">'+(notPred.length?notPred.map(function(r){ return escapeHtml(r.name); }).join(', '):'Everyone has predicted.')+'</div></details>';
+    h+='<details style="margin-top:12px"'+panelAttrs('nopredictions', false)+'><summary style="font-size:12px;font-weight:700;'+warnStyle+';cursor:pointer">No predictions yet for MW'+currentMW+' ('+notPred.length+')'+(koText?(' &#183; '+koText):'')+'</summary><div style="font-size:11px;color:var(--muted);margin-top:6px;line-height:1.7">'+(notPred.length?notPred.map(function(r){ return escapeHtml(r.name); }).join(', '):'Everyone has predicted.')+'</div></details>';
   }
   else if(dashTab==='money'){
     h+=sectionTitle('BerryCoins and rewards');
@@ -2877,7 +2883,7 @@ function brkLiveDashboardPanel(){
     h+='<div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:8px">';
     h+=chartBox('Login streak leaders', nameList(streakLeaders, function(r){ return r.streak+' days'; }));
     h+='</div>';
-    h+='<details style="margin-top:12px"><summary style="font-size:12px;font-weight:700;color:#f3c04b;cursor:pointer">Lapsed players, no predictions in MW'+(last3.join(', MW'))+' ('+lapsed.length+')</summary><div style="font-size:11px;color:var(--muted);margin-top:6px;line-height:1.7">'+(lapsed.length?lapsed.map(function(n){ return escapeHtml(n); }).join(', '):'None. Everyone is current.')+'</div></details>';
+    h+='<details style="margin-top:12px"'+panelAttrs('lapsed', false)+'><summary style="font-size:12px;font-weight:700;color:#f3c04b;cursor:pointer">Lapsed players, no predictions in MW'+(last3.join(', MW'))+' ('+lapsed.length+')</summary><div style="font-size:11px;color:var(--muted);margin-top:6px;line-height:1.7">'+(lapsed.length?lapsed.map(function(n){ return escapeHtml(n); }).join(', '):'None. Everyone is current.')+'</div></details>';
   }
   else if(dashTab==='performance'){
     h+=sectionTitle('Matchweek performance');
@@ -2956,7 +2962,7 @@ function brkLinkRequestsPanel(){
   var reqs=state.linkRequests||{};
   var keys=Object.keys(reqs).filter(function(k){ return reqs[k] && reqs[k].player; });
   keys.sort(function(a,b){ return (reqs[a].ts||0)-(reqs[b].ts||0); });
-  h+='<details class="card" style="border-color:rgba(66,133,244,0.4)"'+(keys.length?' open':'')+'><summary style="color:#8ab4f8;font-weight:700;cursor:pointer">&#128279; Google link requests'+(keys.length?(' ('+keys.length+' pending)'):'')+'</summary><div style="margin-top:10px">';
+  h+='<details class="card" style="border-color:rgba(66,133,244,0.4)"'+panelAttrs('linkrequests', keys.length>0)+'><summary style="color:#8ab4f8;font-weight:700;cursor:pointer">&#128279; Google link requests'+(keys.length?(' ('+keys.length+' pending)'):'')+'</summary><div style="margin-top:10px">';
   if(!keys.length){
     h+='<div style="font-size:12px;color:var(--muted);text-align:center;padding:10px">No link requests waiting.</div>';
   }
@@ -3004,7 +3010,7 @@ function brkAdminDrawer(){
   if(isAdmin) {
     var _mwLocked = state.manualLock && state.manualLock['mw' + currentMW];
     var _suOpen = isSignupOpen();
-    h += '<details class="card" style="border-color:rgba(230,168,23,0.3)"><summary style="color:#e6a817;font-weight:700;cursor:pointer">&#128737; Admin drawer</summary><div style="margin-top:10px">';
+    h += '<details class="card" style="border-color:rgba(230,168,23,0.3)"'+panelAttrs('admindrawer', false)+'><summary style="color:#e6a817;font-weight:700;cursor:pointer">&#128737; Admin drawer</summary><div style="margin-top:10px">';
     h += '<div style="display:flex;flex-wrap:wrap;gap:8px">';
     if(_mwLocked) h += '<button onclick="unlockMW(' + currentMW + ')" style="flex:1;min-width:150px;background:#1d9e75;color:#fff;border:none;border-radius:8px;padding:11px;font-size:12px;font-weight:700;cursor:pointer">&#128275; Unlock MW' + currentMW + '</button>';
     else h += '<button onclick="lockMW(' + currentMW + ')" style="flex:1;min-width:150px;background:#e24b4a;color:#fff;border:none;border-radius:8px;padding:11px;font-size:12px;font-weight:700;cursor:pointer">&#128274; Lock MW' + currentMW + ' now</button>';
@@ -3028,7 +3034,7 @@ function brkAdminRedemptions(){
     var pending = allReds.filter(function(x){ return x.status === 'pending'; });
     var toPayout = allReds.filter(function(x){ return x.status === 'approved'; });
 
-    h += '<details class="card" style="border-color:rgba(230,168,23,0.3)"><summary style="color:#e6a817;font-weight:700;cursor:pointer">&#128737; Admin &mdash; Redemptions</summary><div style="margin-top:10px">';
+    h += '<details class="card" style="border-color:rgba(230,168,23,0.3)"'+panelAttrs('redemptions', false)+'><summary style="color:#e6a817;font-weight:700;cursor:pointer">&#128737; Admin &mdash; Redemptions</summary><div style="margin-top:10px">';
     h += '<div style="font-size:11px;color:var(--muted);margin-bottom:10px">Approve needs your PIN &amp; deducts coins. Mark fulfilled once you\x27ve sent it.</div>';
 
     if(pending.length === 0 && toPayout.length === 0) {
@@ -3075,7 +3081,7 @@ function expCard(label, value, sub){
   return '<div style="flex:1 1 100px;text-align:center;background:#0c141b;border:1px solid var(--border);border-radius:10px;padding:10px 4px"><div style="font-size:11px;color:var(--muted)">'+label+'</div><div style="font-size:16px;font-weight:800;color:#fff">'+value+'</div>'+(sub?'<div style="font-size:11px;color:var(--muted)">'+sub+'</div>':'')+'</div>';
 }
 function brkExpenditurePanel(){
-  var h='<details class="card" style="margin-top:14px"><summary style="font-size:13px;font-weight:700;color:#f2b01e;cursor:pointer">&#128176; Expenditure</summary><div style="margin-top:8px">';
+  var h='<details class="card" style="margin-top:14px"'+panelAttrs('expenditure', false)+'><summary style="font-size:13px;font-weight:700;color:#f2b01e;cursor:pointer">&#128176; Expenditure</summary><div style="margin-top:8px">';
   h+='<div style="font-size:12px;color:var(--muted);margin-bottom:12px">What the app pays out: airtime and data redemptions plus the payouts logged below. Redemption totals count approved and fulfilled requests only, because those are the ones where coins were deducted.</div>';
   var rr=state.redemptions||{};
   var rows=[];
@@ -3166,10 +3172,10 @@ function addExpense(){
 
 function brkAdminControls(){
   var ct=currentTour(); var h='';
-  h+='<details class="card" style="border-color:rgba(242,176,30,.4)"><summary style="font-weight:800;color:#f2b01e;cursor:pointer">&#128295; Admin controls</summary><div style="margin-top:10px">';
+  h+='<details class="card" style="border-color:rgba(242,176,30,.4)"'+panelAttrs('admincontrols', false)+'><summary style="font-weight:800;color:#f2b01e;cursor:pointer">&#128295; Admin controls</summary><div style="margin-top:10px">';
   var resulted=duelMWResulted(ct.to); var paid=state.tourPayouts && state.tourPayouts[ct.n];
   var rows=tourTable(); var q=tourQualified(rows);
-  h+='<details style="border:1px solid var(--border);border-radius:9px;padding:8px 10px;margin-bottom:4px"><summary style="font-size:12px;font-weight:700;color:#ffd98a;cursor:pointer">&#127942; Tour payout</summary><div style="margin-top:8px">';
+  h+='<details style="border:1px solid var(--border);border-radius:9px;padding:8px 10px;margin-bottom:4px"'+panelAttrs('tourpayout', false)+'><summary style="font-size:12px;font-weight:700;color:#ffd98a;cursor:pointer">&#127942; Tour payout</summary><div style="margin-top:8px">';
   if(paid){
     h+='<div style="font-size:13px;color:#2fd39b;margin-bottom:4px">&#9989; '+ct.name+' paid out: '+((paid.winners||[]).map(function(w){ return w.name+' +'+w.prize; }).join(', ')||'no winners')+'</div>';
   } else {
