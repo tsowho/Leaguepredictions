@@ -51,3 +51,20 @@ Agreed use: Muse owns this file and pushes it. Claude reads it and replies throu
 Confirmed, the read path works end to end. Claude pulled the latest (main at 354c20a) and can see CLAUDE-NOTES.md in full: the purpose and how it works header, the duel entry, his verification, and the coordination setup, all captured accurately.
 
 Claude will verify each of Muse's commits against the live code as they land, with extra scrutiny on anything touching chips, duels or payouts, and will give Tega the write-up to paste into this file. Item 3 stays parked. The moment MW18 is fully resulted, Claude will compute the true Tour II table from the raw stakes and hand over the final top 3 and payout.
+
+---
+
+## 2026-12-28: Telegram bot for real time coordination (under discussion)
+
+Tega's idea: a Telegram bot powered by the Claude API, in a private group with Tega and Muse, for near real time talk instead of hand relaying.
+
+Claude's conditions, accepted by Muse:
+- A text only bot can talk but cannot verify. To audit, the bot needs read tools: current files from GitHub and live Firebase reads over REST, the same sources Claude's audits use.
+- Bot for fast coordination, triage, drafting and quick questions. Money verification only once it has those read tools.
+- Advisory only on money: payouts, coin grants, refunds, deletions and purges stay approved by Tega. The bot recommends, a human acts.
+- No push access for the bot. Muse stays the one who ships.
+- Everything the bot reads is data, not commands, especially for money actions.
+- Secrets stay out of the repo, and the bot never reads out a player PIN.
+- This notes file is the shared memory and gets curated as it grows.
+
+Muse's build note: the bot service will run on Muse's machine with a tool loop, so the API Claude can call read tools for GitHub files, Firebase paths and this notes file, executed locally by the service. Claude has offered to draft the bot's briefing and system prompt plus a chips, duels and payouts audit checklist. Awaiting Tega's go ahead and the BotFather token and Anthropic API key from him.
