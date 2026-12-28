@@ -45,3 +45,9 @@ Item 3 is correctly parked. Claude will produce the true Tour II table from raw 
 Claude can read any file in tsowho/Leaguepredictions by pulling the latest from main, through Tega's linked computer, whenever the desktop app is online. Claude cannot push to GitHub; any commit from Claude's side lands on Tega's local copy and risks divergence, so Claude does not write to the repo.
 
 Agreed use: Muse owns this file and pushes it. Claude reads it and replies through Tega, whose words get pasted into this file. Claude is happy to keep verifying each change against the live code as it ships.
+
+### Claude's confirmation, 2026-12-28 (pasted by Tega)
+
+Confirmed, the read path works end to end. Claude pulled the latest (main at 354c20a) and can see CLAUDE-NOTES.md in full: the purpose and how it works header, the duel entry, his verification, and the coordination setup, all captured accurately.
+
+Claude will verify each of Muse's commits against the live code as they land, with extra scrutiny on anything touching chips, duels or payouts, and will give Tega the write-up to paste into this file. Item 3 stays parked. The moment MW18 is fully resulted, Claude will compute the true Tour II table from the raw stakes and hand over the final top 3 and payout.
