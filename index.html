@@ -2491,6 +2491,7 @@ function renderAdminView(){
 
 // ========== COIN AND CHIPS ECONOMY MANAGEMENT (admin only) ==========
 function econDT(ts){ if(!ts) return '-'; try { return new Date(ts).toLocaleString('en-GB', { day:'2-digit', month:'short', hour:'2-digit', minute:'2-digit' }); } catch(e){ return '-'; } }
+function econD(iso){ if(!iso) return '-'; var d = new Date(iso + 'T12:00:00'); if(isNaN(d.getTime())) return iso; return d.toLocaleDateString('en-GB', { day:'2-digit', month:'short' }); }
 function econMatch(mk){ var id = parseInt(String(mk).replace('m',''), 10); var m = PL_MATCHES.filter(function(x){ return x.id === id; })[0]; return m ? (m.home + ' v ' + m.away) : mk; }
 function econDelta(d){ if(typeof d !== 'number') return '-'; return d > 0 ? '<span style="color:#2fd39b;font-weight:700">+' + d + '</span>' : (d < 0 ? '<span style="color:#e2706e;font-weight:700">' + d + '</span>' : '0'); }
 function brkEconomyPanel(){
@@ -2544,38 +2545,38 @@ function brkEconomyPanel(){
     + tile(stakePaid.toLocaleString('en-GB'), 'Chips paid back out on settled stakes')
     + '</div></div>';
 
-  var tbl = function(cols, rowsHtml){ return '<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:11.5px"><tr>' + cols.map(function(c){ return '<th style="text-align:left;color:var(--muted);font-weight:600;padding:5px 6px;border-bottom:1px solid var(--border)">' + c + '</th>'; }).join('') + '</tr>' + rowsHtml + '</table></div>'; };
+  var tbl = function(cols, rowsHtml, minw){ return '<div style="overflow-x:auto;-webkit-overflow-scrolling:touch;max-width:100%"><table style="width:100%;min-width:' + (minw || 0) + 'px;border-collapse:collapse;font-size:11.5px"><tr>' + cols.map(function(c){ return '<th style="text-align:left;color:var(--muted);font-weight:600;padding:5px 6px;border-bottom:1px solid var(--border)">' + c + '</th>'; }).join('') + '</tr>' + rowsHtml + '</table></div>'; };
   var td = function(x){ return '<td style="padding:5px 6px;border-bottom:1px solid var(--border)">' + x + '</td>'; };
 
   // BerryCoins received: awards ledger
   h += '<div class="card"><div style="font-weight:800;font-size:14px;margin-bottom:2px">BerryCoins received: awards</div><div style="font-size:11.5px;color:var(--muted);margin-bottom:8px">Every award ever given, latest first (showing ' + Math.min(60, awardRows.length) + ' of ' + awardRows.length + '). Prediction earnings (5 exact, 2 correct result), login coins and streak bonuses are counted per player in the lookup below.</div>';
-  h += tbl(['Date','Player','Coins','Reason','By'], awardRows.slice(0,60).map(function(r){ return '<tr>' + td(econDT(r.ts)) + td(escapeHtml(r.player)) + td(econDelta(r.delta)) + td(escapeHtml(r.reason)) + td(escapeHtml(r.by)) + '</tr>'; }).join(''));
+  h += tbl(['Date','Player','Coins','Reason','By'], awardRows.slice(0,60).map(function(r){ return '<tr>' + td(econDT(r.ts)) + td(escapeHtml(r.player)) + td(econDelta(r.delta)) + td(escapeHtml(r.reason)) + td(escapeHtml(r.by)) + '</tr>'; }).join(''), 560);
   h += '</div>';
 
   // BerryCoins spent: redemptions
   h += '<div class="card"><div style="font-weight:800;font-size:14px;margin-bottom:8px">BerryCoins spent: redemptions</div>';
-  h += tbl(['Date','Player','Item','Cost','Status','Fulfilled'], redRows.map(function(r){ return '<tr>' + td(econDT(r.ts)) + td(escapeHtml(r.player || '')) + td(escapeHtml(r.reward || r.type || '')) + td(econDelta(-(r.cost || 0))) + td(escapeHtml(r.status || '')) + td(econDT(r.fulfilledAt)) + '</tr>'; }).join(''));
+  h += tbl(['Date','Player','Item','Cost','Status','Fulfilled'], redRows.map(function(r){ return '<tr>' + td(econDT(r.ts)) + td(escapeHtml(r.player || '')) + td(escapeHtml(r.reward || r.type || '')) + td(econDelta(-(r.cost || 0))) + td(escapeHtml(r.status || '')) + td(econDT(r.fulfilledAt)) + '</tr>'; }).join(''), 540);
   h += '</div>';
 
   // Chips ledger
   h += '<div class="card"><div style="font-weight:800;font-size:14px;margin-bottom:2px">Chips ledger</div><div style="font-size:11.5px;color:var(--muted);margin-bottom:8px">Every chips credit and stake movement since 30 Dec 2026, latest first (showing ' + Math.min(60, ledgerRows.length) + ' of ' + ledgerRows.length + ').</div>';
-  h += ledgerRows.length ? tbl(['Date','Player','Chips','What'], ledgerRows.slice(0,60).map(function(r){ return '<tr>' + td(econDT(r.ts)) + td(escapeHtml(r.player)) + td(econDelta(r.delta)) + td(escapeHtml(r.reason)) + '</tr>'; }).join('')) : '<div style="font-size:12px;color:var(--muted)">No ledger entries yet. The first entries appear as players open the app.</div>';
+  h += ledgerRows.length ? tbl(['Date','Player','Chips','What'], ledgerRows.slice(0,60).map(function(r){ return '<tr>' + td(econDT(r.ts)) + td(escapeHtml(r.player)) + td(econDelta(r.delta)) + td(escapeHtml(r.reason)) + '</tr>'; }).join(''), 520) : '<div style="font-size:12px;color:var(--muted)">No ledger entries yet. The first entries appear as players open the app.</div>';
   h += '</div>';
 
   // Chips balances
   h += '<div class="card"><div style="font-weight:800;font-size:14px;margin-bottom:8px">Chips balances</div>';
-  h += tbl(['Player','Balance','Last weekly drop','Last login','Picks credited','Tour net'], chipRows.map(function(r){ var c = r.c; return '<tr>' + td(escapeHtml(r.player)) + td('<b>' + (c.bal || 0).toLocaleString('en-GB') + '</b>') + td(escapeHtml(c.lastDrop || '-')) + td(escapeHtml(c.lastLogin || '-')) + td(String(c.predCredited || 0)) + td(String(c.tourNet || 0)) + '</tr>'; }).join(''));
+  h += tbl(['Player','Balance','Drop week','Last login','Picks','Tour net'], chipRows.map(function(r){ var c = r.c; return '<tr>' + td(escapeHtml(r.player)) + td('<b>' + (c.bal || 0).toLocaleString('en-GB') + '</b>') + td(escapeHtml(c.lastDrop || '-')) + td(econD(c.lastLogin)) + td(String(c.predCredited || 0)) + td(String(c.tourNet || 0)) + '</tr>'; }).join(''), 500);
   h += '</div>';
 
   // Stakes
   h += '<div class="card"><div style="font-weight:800;font-size:14px;margin-bottom:8px">Chips spent and won: stakes (latest 60 of ' + stakeRows.length + ')</div>';
-  h += tbl(['Date','Player','Match','Stake','Backed','Outcome'], stakeRows.slice(0,60).map(function(r){ var s = r.s; var out = '<span style="color:var(--muted)">Open</span>'; if(s.settled){ out = s.won ? '<span style="color:#2fd39b;font-weight:700">Won ' + (s.payout || 0) + '</span>' : '<span style="color:#e2706e;font-weight:700">Lost</span>'; if(s.as1 !== undefined) out += ' <span style="color:var(--muted)">(ended ' + s.as1 + '-' + s.as2 + ')</span>'; } return '<tr>' + td(econDT(r.ts)) + td(escapeHtml(r.player)) + td(escapeHtml(econMatch(r.mk))) + td(String(s.amt || 0)) + td((s.s1 !== undefined ? s.s1 : '?') + '-' + (s.s2 !== undefined ? s.s2 : '?')) + td(out) + '</tr>'; }).join(''));
+  h += tbl(['Date','Player','Match','Stake','Backed','Outcome'], stakeRows.slice(0,60).map(function(r){ var s = r.s; var out = '<span style="color:var(--muted)">Open</span>'; if(s.settled){ out = s.won ? '<span style="color:#2fd39b;font-weight:700">Won ' + (s.payout || 0) + '</span>' : '<span style="color:#e2706e;font-weight:700">Lost</span>'; if(s.as1 !== undefined) out += ' <span style="color:var(--muted)">(ended ' + s.as1 + '-' + s.as2 + ')</span>'; } return '<tr>' + td(econDT(r.ts)) + td(escapeHtml(r.player)) + td(escapeHtml(econMatch(r.mk))) + td(String(s.amt || 0)) + td((s.s1 !== undefined ? s.s1 : '?') + '-' + (s.s2 !== undefined ? s.s2 : '?')) + td(out) + '</tr>'; }).join(''), 620);
   h += '</div>';
 
   // Duels
   if(duelRows.length){
     h += '<div class="card"><div style="font-weight:800;font-size:14px;margin-bottom:8px">Duels</div>';
-    h += tbl(['Date','Challenger','Opponent','Ante','Status','Winner'], duelRows.slice(0,30).map(function(d){ return '<tr>' + td(econDT(d.settledTs || d.ts)) + td(escapeHtml(d.from || '')) + td(escapeHtml(d.to || '')) + td(String(d.ante || 0)) + td(escapeHtml(d.status || '')) + td(escapeHtml(d.winner || '-')) + '</tr>'; }).join(''));
+    h += tbl(['Date','Challenger','Opponent','Ante','Status','Winner'], duelRows.slice(0,30).map(function(d){ return '<tr>' + td(econDT(d.settledTs || d.ts)) + td(escapeHtml(d.from || '')) + td(escapeHtml(d.to || '')) + td(String(d.ante || 0)) + td(escapeHtml(d.status || '')) + td(escapeHtml(d.winner || '-')) + '</tr>'; }).join(''), 540);
     h += '</div>';
   }
 
