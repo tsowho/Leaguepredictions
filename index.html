@@ -1741,16 +1741,28 @@ function chipsTick(){
   function cnt(obj){ var m=obj && obj[currentPlayer]; if(!m) return; Object.keys(m).forEach(function(k){ var e=m[k]; if(e && (e.s1!==undefined||e.s2!==undefined)) predCount++; }); }
   cnt(state.predictions); cnt(state.cl_predictions);
   var upd, changed=false;
+  var lg = {};
+  var nowMs = Date.now();
   if(!me){
     upd={ bal:BARRACKS.economy.starter, started:true, lastDrop:wk, lastLogin:todayStr, predCredited:predCount };
+    lg['starter'] = { d:BARRACKS.economy.starter, r:'Starter chips', ts:nowMs };
     changed=true;
   } else {
     upd=Object.assign({}, me, { bal:(me.bal||0), started:true, predCredited:(me.predCredited===undefined?predCount:me.predCredited) });
-    if(me.lastDrop !== wk){ upd.bal += BARRACKS.economy.weeklyDrop; upd.lastDrop = wk; changed=true; }
-    if(me.lastLogin !== todayStr){ upd.bal += BARRACKS.economy.login; upd.lastLogin = todayStr; changed=true; }
+    if(me.lastDrop !== wk){ upd.bal += BARRACKS.economy.weeklyDrop; upd.lastDrop = wk; lg['wk_'+wk] = { d:BARRACKS.economy.weeklyDrop, r:'Weekly drop', ts:nowMs }; changed=true; }
+    if(me.lastLogin !== todayStr){ upd.bal += BARRACKS.economy.login; upd.lastLogin = todayStr; lg['login_'+todayStr] = { d:BARRACKS.economy.login, r:'Daily login', ts:nowMs }; changed=true; }
     if(me.predCredited===undefined){ changed=true; }
-    else if(predCount > me.predCredited){ upd.bal += (predCount - me.predCredited)*BARRACKS.economy.predict; upd.predCredited = predCount; changed=true; }
+    else if(predCount > me.predCredited){ var _pd = (predCount - me.predCredited)*BARRACKS.economy.predict; upd.bal += _pd; upd.predCredited = predCount; lg['pred_'+predCount] = { d:_pd, r:'Prediction credits', ts:nowMs }; changed=true; }
   }
+  // One time goodwill credit, approved by Baba on 2026-12-30 after the score
+  // entry fault. Applies once per player, only to accounts that already have
+  // a chips record, and only until the end of 6 Jan 2027.
+  if(me && !me.goodwill20261230 && nowMs < Date.UTC(2027,0,7)){
+    upd.bal += 300; upd.goodwill20261230 = true;
+    lg['goodwill20261230'] = { d:300, r:'Goodwill bonus, score entry fault, 30 Dec 2026', ts:nowMs };
+    changed=true;
+  }
+  if(Object.keys(lg).length){ upd.ledger = Object.assign({}, (me && me.ledger) || {}, lg); }
   if(changed){ window._chipWriting=true; db.ref('pl2627/chips/'+currentPlayer).set(upd, function(){ window._chipWriting=false; }); }
 }
 var _stakeSel = {};
@@ -1810,6 +1822,8 @@ function placeStake(matchId){
   c.bal = bal - amt;
   c.tourNet = (c.tourNet||0) - amt;
   c.tourStakes = (c.tourStakes||0) + 1;
+  var _sl = {}; _sl['st_' + mk] = { d:-amt, r:'Stake placed, ' + (m ? (m.home + ' v ' + m.away) : mk), ts:Date.now() };
+  c.ledger = Object.assign({}, me.ledger || {}, _sl);
   var upd={}; upd['chips/'+currentPlayer]=c; upd['stakes/'+currentPlayer+'/'+mk]={ amt:amt, s1:pred.s1, s2:pred.s2, mw:(m?m.mw:currentMW), tour:currentTour().n, ts:Date.now(), settled:false };
   db.ref('pl2627').update(upd);
 }
@@ -1838,8 +1852,10 @@ function settleStakes(matchId, as1, as2){
     var payout = won ? Math.floor(st.amt*eff) : 0;
     c.bal = (c.bal||0) + payout;
     c.tourNet = (c.tourNet||0) + payout;
-    if(won){ c.streak = pre+1; if(c.streak % BARRACKS.economy.streakAt === 0){ c.bal += BARRACKS.economy.streakBonus; c.tourNet += BARRACKS.economy.streakBonus; } }
+    var _bonus = 0;
+    if(won){ c.streak = pre+1; if(c.streak % BARRACKS.economy.streakAt === 0){ _bonus = BARRACKS.economy.streakBonus; c.bal += _bonus; c.tourNet += _bonus; } }
     else { c.streak = 0; }
+    if(payout + _bonus > 0){ var _wl = {}; _wl['stw_' + mk] = { d:(payout + _bonus), r:'Stake won, ' + mk, ts:Date.now() }; c.ledger = Object.assign({}, c.ledger || {}, _wl); }
     db.ref('pl2627/chips/'+pl).set(c);
     db.ref('pl2627/stakes/'+pl+'/'+mk).update({ settled:true, mult:mult, payout:payout, won:won });
   });
@@ -1858,7 +1874,7 @@ function settleAllStakes(){
     var c=Object.assign({bal:0},state.chips[pl]||{}); _alignTour(c);
     var prev=0; mks.forEach(function(mk){ var st=ps[mk]; if(st.settled){ prev+=(typeof st.chipDelta==='number')?st.chipDelta:(st.payout||0); } });
     c.bal=(c.bal||0)-prev; c.tourNet=(c.tourNet||0)-prev;
-    var streak=0; var updates={};
+    var streak=0; var updates={}; var led={};
     mks.forEach(function(mk){
       var st=ps[mk]; var a=state.actuals[mk]; var as1=a.s1,as2=a.s2;
       var ps1=(st.s1!==undefined)?st.s1:(state.predictions[pl]&&state.predictions[pl][mk]?state.predictions[pl][mk].s1:undefined);
@@ -1873,8 +1889,10 @@ function settleAllStakes(){
       if(won){ streak=pre+1; if(streak%econ.streakAt===0){ delta+=econ.streakBonus; } } else { streak=0; }
       c.bal=(c.bal||0)+delta; c.tourNet=(c.tourNet||0)+delta;
       updates[mk]={ settled:true, mult:mult, payout:payout, won:won, as1:as1, as2:as2, chipDelta:delta };
+      if(delta>0){ led['stw_'+mk]={ d:delta, r:'Stake won, '+mk, ts:Date.now() }; }
     });
     c.streak=streak;
+    if(Object.keys(led).length){ c.ledger = Object.assign({}, c.ledger || {}, led); }
     db.ref('pl2627/chips/'+pl).set(c);
     Object.keys(updates).forEach(function(mk){ db.ref('pl2627/stakes/'+pl+'/'+mk).update(updates[mk]); });
   });
@@ -2461,9 +2479,122 @@ function payLinkBonus(){
   render();
 }
 
+var _adminSection = 'main';
+function setAdminSection(s){ _adminSection = s; render(); }
 function renderAdminView(){
   if(currentPlayer!==ADMIN) return '<div class="card" style="text-align:center;padding:30px 20px;color:var(--muted)">This area is for the admin only.</div>';
-  return brkLiveDashboardPanel() + brkAdminControls() + brkLinkRequestsPanel() + brkAdminDrawer() + brkAdminRedemptions() + brkExpenditurePanel();
+  var btn = function(id, label){ var on = (_adminSection === id); return '<button onclick="setAdminSection(\'' + id + '\')" style="flex:1;padding:10px;border-radius:9px;border:1px solid ' + (on ? 'transparent' : 'var(--border)') + ';background:' + (on ? 'linear-gradient(135deg,#2fd39b,#1d9e75)' : 'transparent') + ';color:' + (on ? '#06231a' : 'var(--fg)') + ';font-size:13px;font-weight:800;cursor:pointer">' + label + '</button>'; };
+  var tabs = '<div style="display:flex;gap:8px;margin-bottom:12px">' + btn('main', '&#128295; Admin controls') + btn('economy', '&#127827; Coin and Chips Economy') + '</div>';
+  if(_adminSection === 'economy') return tabs + brkEconomyPanel();
+  return tabs + brkLiveDashboardPanel() + brkAdminControls() + brkLinkRequestsPanel() + brkAdminDrawer() + brkAdminRedemptions() + brkExpenditurePanel();
+}
+
+// ========== COIN AND CHIPS ECONOMY MANAGEMENT (admin only) ==========
+function econDT(ts){ if(!ts) return '-'; try { return new Date(ts).toLocaleString('en-GB', { day:'2-digit', month:'short', hour:'2-digit', minute:'2-digit' }); } catch(e){ return '-'; } }
+function econMatch(mk){ var id = parseInt(String(mk).replace('m',''), 10); var m = PL_MATCHES.filter(function(x){ return x.id === id; })[0]; return m ? (m.home + ' v ' + m.away) : mk; }
+function econDelta(d){ if(typeof d !== 'number') return '-'; return d > 0 ? '<span style="color:#2fd39b;font-weight:700">+' + d + '</span>' : (d < 0 ? '<span style="color:#e2706e;font-weight:700">' + d + '</span>' : '0'); }
+function brkEconomyPanel(){
+  if(currentPlayer !== ADMIN) return '';
+  var h = '';
+  h += '<div class="card"><div style="font-weight:800;font-size:16px;margin-bottom:4px">&#127827; Coin and Chips Economy Management</div>';
+  h += '<div style="font-size:12px;color:var(--muted);line-height:1.5">Every BerryCoin and chip movement the app records, admin only. The chips ledger started on 30 Dec 2026: credits and stake movements are recorded from then on, as each player opens the app and plays.</div></div>';
+
+  // Totals
+  var coinBalTotal = 0;
+  Object.keys(state.players || {}).forEach(function(n){ try { coinBalTotal += getBerryCoins(n) || 0; } catch(e){} });
+  var awardsTotal = 0, awardEntries = 0, awardRows = [];
+  Object.keys(state.coinAwards || {}).forEach(function(n){
+    var ca = state.coinAwards[n] || {};
+    awardsTotal += (ca.total || 0);
+    var lg = ca.log || {};
+    Object.keys(lg).forEach(function(k){ var e = lg[k]; if(e) { awardEntries++; awardRows.push({ ts:e.ts || 0, player:n, delta:e.delta, reason:e.reason || '', by:e.by || '' }); } });
+  });
+  awardRows.sort(function(a,b){ return b.ts - a.ts; });
+  var redRows = [];
+  var redeemedTotal = 0;
+  Object.keys(state.redemptions || {}).forEach(function(k){ var r = state.redemptions[k]; if(!r) return; redRows.push(r); if(r.status === 'approved' || r.status === 'fulfilled') redeemedTotal += (r.cost || 0); });
+  redRows.sort(function(a,b){ return (b.ts || 0) - (a.ts || 0); });
+  var chipsTotal = 0, chipRows = [];
+  Object.keys(state.chips || {}).forEach(function(n){ var c = state.chips[n] || {}; chipsTotal += (c.bal || 0); chipRows.push({ player:n, c:c }); });
+  chipRows.sort(function(a,b){ return (b.c.bal || 0) - (a.c.bal || 0); });
+  var ledgerRows = [];
+  chipRows.forEach(function(r){ var led = r.c.ledger || {}; Object.keys(led).forEach(function(k){ var e = led[k]; if(e) ledgerRows.push({ ts:e.ts || 0, player:r.player, delta:e.d, reason:e.r || '' }); }); });
+  ledgerRows.sort(function(a,b){ return b.ts - a.ts; });
+  var stakeRows = [], stakeAmt = 0, stakePaid = 0;
+  Object.keys(state.stakes || {}).forEach(function(n){ var ms = state.stakes[n] || {}; Object.keys(ms).forEach(function(mk){ var s = ms[mk]; if(!s) return; stakeAmt += (s.amt || 0); if(s.settled) stakePaid += (s.payout || 0); stakeRows.push({ ts:s.ts || 0, player:n, mk:mk, s:s }); }); });
+  stakeRows.sort(function(a,b){ return b.ts - a.ts; });
+  var duelRows = [];
+  Object.keys(state.duels || {}).forEach(function(id){ var d = state.duels[id]; if(d) duelRows.push(d); });
+  duelRows.sort(function(a,b){ return (b.settledTs || b.ts || 0) - (a.settledTs || a.ts || 0); });
+
+  var tile = function(n, l){ return '<div style="background:var(--card2,#0c141b);border:1px solid var(--border);border-radius:10px;padding:10px"><div style="font-size:18px;font-weight:800">' + n + '</div><div style="font-size:10.5px;color:var(--muted);margin-top:2px;line-height:1.4">' + l + '</div></div>'; };
+  h += '<div class="card"><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px">'
+    + tile(coinBalTotal.toLocaleString('en-GB'), 'BerryCoins in player balances right now')
+    + tile(awardsTotal.toLocaleString('en-GB'), 'BerryCoins given as awards, ' + awardEntries + ' logged entries')
+    + tile(redeemedTotal.toLocaleString('en-GB'), 'BerryCoins spent on approved redemptions')
+    + tile(chipsTotal.toLocaleString('en-GB'), 'Chips in circulation, ' + chipRows.length + ' players')
+    + tile(stakeAmt.toLocaleString('en-GB'), 'Chips staked all time, ' + stakeRows.length + ' stakes')
+    + tile(stakePaid.toLocaleString('en-GB'), 'Chips paid back out on settled stakes')
+    + '</div></div>';
+
+  var tbl = function(cols, rowsHtml){ return '<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:11.5px"><tr>' + cols.map(function(c){ return '<th style="text-align:left;color:var(--muted);font-weight:600;padding:5px 6px;border-bottom:1px solid var(--border)">' + c + '</th>'; }).join('') + '</tr>' + rowsHtml + '</table></div>'; };
+  var td = function(x){ return '<td style="padding:5px 6px;border-bottom:1px solid var(--border)">' + x + '</td>'; };
+
+  // BerryCoins received: awards ledger
+  h += '<div class="card"><div style="font-weight:800;font-size:14px;margin-bottom:2px">BerryCoins received: awards</div><div style="font-size:11.5px;color:var(--muted);margin-bottom:8px">Every award ever given, latest first (showing ' + Math.min(60, awardRows.length) + ' of ' + awardRows.length + '). Prediction earnings (5 exact, 2 correct result), login coins and streak bonuses are counted per player in the lookup below.</div>';
+  h += tbl(['Date','Player','Coins','Reason','By'], awardRows.slice(0,60).map(function(r){ return '<tr>' + td(econDT(r.ts)) + td(escapeHtml(r.player)) + td(econDelta(r.delta)) + td(escapeHtml(r.reason)) + td(escapeHtml(r.by)) + '</tr>'; }).join(''));
+  h += '</div>';
+
+  // BerryCoins spent: redemptions
+  h += '<div class="card"><div style="font-weight:800;font-size:14px;margin-bottom:8px">BerryCoins spent: redemptions</div>';
+  h += tbl(['Date','Player','Item','Cost','Status','Fulfilled'], redRows.map(function(r){ return '<tr>' + td(econDT(r.ts)) + td(escapeHtml(r.player || '')) + td(escapeHtml(r.reward || r.type || '')) + td(econDelta(-(r.cost || 0))) + td(escapeHtml(r.status || '')) + td(econDT(r.fulfilledAt)) + '</tr>'; }).join(''));
+  h += '</div>';
+
+  // Chips ledger
+  h += '<div class="card"><div style="font-weight:800;font-size:14px;margin-bottom:2px">Chips ledger</div><div style="font-size:11.5px;color:var(--muted);margin-bottom:8px">Every chips credit and stake movement since 30 Dec 2026, latest first (showing ' + Math.min(60, ledgerRows.length) + ' of ' + ledgerRows.length + ').</div>';
+  h += ledgerRows.length ? tbl(['Date','Player','Chips','What'], ledgerRows.slice(0,60).map(function(r){ return '<tr>' + td(econDT(r.ts)) + td(escapeHtml(r.player)) + td(econDelta(r.delta)) + td(escapeHtml(r.reason)) + '</tr>'; }).join('')) : '<div style="font-size:12px;color:var(--muted)">No ledger entries yet. The first entries appear as players open the app.</div>';
+  h += '</div>';
+
+  // Chips balances
+  h += '<div class="card"><div style="font-weight:800;font-size:14px;margin-bottom:8px">Chips balances</div>';
+  h += tbl(['Player','Balance','Last weekly drop','Last login','Picks credited','Tour net'], chipRows.map(function(r){ var c = r.c; return '<tr>' + td(escapeHtml(r.player)) + td('<b>' + (c.bal || 0).toLocaleString('en-GB') + '</b>') + td(escapeHtml(c.lastDrop || '-')) + td(escapeHtml(c.lastLogin || '-')) + td(String(c.predCredited || 0)) + td(String(c.tourNet || 0)) + '</tr>'; }).join(''));
+  h += '</div>';
+
+  // Stakes
+  h += '<div class="card"><div style="font-weight:800;font-size:14px;margin-bottom:8px">Chips spent and won: stakes (latest 60 of ' + stakeRows.length + ')</div>';
+  h += tbl(['Date','Player','Match','Stake','Backed','Outcome'], stakeRows.slice(0,60).map(function(r){ var s = r.s; var out = '<span style="color:var(--muted)">Open</span>'; if(s.settled){ out = s.won ? '<span style="color:#2fd39b;font-weight:700">Won ' + (s.payout || 0) + '</span>' : '<span style="color:#e2706e;font-weight:700">Lost</span>'; if(s.as1 !== undefined) out += ' <span style="color:var(--muted)">(ended ' + s.as1 + '-' + s.as2 + ')</span>'; } return '<tr>' + td(econDT(r.ts)) + td(escapeHtml(r.player)) + td(escapeHtml(econMatch(r.mk))) + td(String(s.amt || 0)) + td((s.s1 !== undefined ? s.s1 : '?') + '-' + (s.s2 !== undefined ? s.s2 : '?')) + td(out) + '</tr>'; }).join(''));
+  h += '</div>';
+
+  // Duels
+  if(duelRows.length){
+    h += '<div class="card"><div style="font-weight:800;font-size:14px;margin-bottom:8px">Duels</div>';
+    h += tbl(['Date','Challenger','Opponent','Ante','Status','Winner'], duelRows.slice(0,30).map(function(d){ return '<tr>' + td(econDT(d.settledTs || d.ts)) + td(escapeHtml(d.from || '')) + td(escapeHtml(d.to || '')) + td(String(d.ante || 0)) + td(escapeHtml(d.status || '')) + td(escapeHtml(d.winner || '-')) + '</tr>'; }).join(''));
+    h += '</div>';
+  }
+
+  // Player lookup
+  var names = Object.keys(state.players || {}).sort();
+  var sel = window._econPlayer || '';
+  h += '<div class="card"><div style="font-weight:800;font-size:14px;margin-bottom:8px">Player lookup</div>';
+  h += '<select onchange="window._econPlayer=this.value;render()" style="width:100%;box-sizing:border-box;padding:9px;border-radius:8px;border:1px solid var(--border);background:var(--input-bg);color:var(--fg);font-size:13px"><option value="">Choose a player</option>' + names.map(function(n){ return '<option value="' + escapeHtml(n) + '"' + (n === sel ? ' selected' : '') + '>' + escapeHtml(n) + '</option>'; }).join('') + '</select>';
+  if(sel && state.players[sel]){
+    var lb = getLeaderboard().filter(function(r){ return r.name === sel; })[0];
+    var ptsCoins = lb ? lb.total : 0;
+    var loginCoins = (state.loginStreaks && state.loginStreaks[sel] && state.loginStreaks[sel].totalLoginCoins) || 0;
+    var ca2 = (state.coinAwards && state.coinAwards[sel]) || {};
+    var c2 = (state.chips && state.chips[sel]) || {};
+    h += '<div style="font-size:12.5px;line-height:1.9;margin-top:10px">'
+      + 'BerryCoins balance: <b>' + getBerryCoins(sel) + '</b><br>'
+      + 'From predictions: ' + ptsCoins + ' &middot; Login coins: ' + loginCoins + ' &middot; Streak bonus: ' + getStreakBonus(sel) + ' &middot; Awards: ' + (ca2.total || 0) + ' &middot; Redeemed: ' + getApprovedSpent(sel) + '<br>'
+      + 'Chips balance: <b>' + (c2.bal || 0) + '</b> &middot; Picks credited: ' + (c2.predCredited || 0) + ' &middot; Tour net: ' + (c2.tourNet || 0) + '</div>';
+    var myLed = [];
+    var led2 = c2.ledger || {};
+    Object.keys(led2).forEach(function(k){ var e = led2[k]; if(e) myLed.push({ ts:e.ts || 0, delta:e.d, reason:e.r || '' }); });
+    myLed.sort(function(a,b){ return b.ts - a.ts; });
+    if(myLed.length){ h += '<div style="font-size:12px;font-weight:700;margin:10px 0 4px">Chips ledger for ' + escapeHtml(sel) + '</div>' + tbl(['Date','Chips','What'], myLed.map(function(r){ return '<tr>' + td(econDT(r.ts)) + td(econDelta(r.delta)) + td(escapeHtml(r.reason)) + '</tr>'; }).join('')); }
+  }
+  h += '</div>';
+  return h;
 }
 
 function brkLiveDashboardPanel(){
