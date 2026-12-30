@@ -2527,10 +2527,17 @@ function brkEconomyPanel(){
   Object.keys(state.duels || {}).forEach(function(id){ var d = state.duels[id]; if(d) duelRows.push(d); });
   duelRows.sort(function(a,b){ return (b.settledTs || b.ts || 0) - (a.settledTs || a.ts || 0); });
 
+  var lbAll = getLeaderboard();
+  var predCoinsTotal = 0; lbAll.forEach(function(r){ predCoinsTotal += r.total || 0; });
+  var loginCoinsTotal = 0, streakBonusTotal = 0;
+  Object.keys(state.players || {}).forEach(function(n){ loginCoinsTotal += (state.loginStreaks && state.loginStreaks[n] && state.loginStreaks[n].totalLoginCoins) || 0; try { streakBonusTotal += getStreakBonus(n) || 0; } catch(e){} });
   var tile = function(n, l){ return '<div style="background:var(--card2,#0c141b);border:1px solid var(--border);border-radius:10px;padding:10px"><div style="font-size:18px;font-weight:800">' + n + '</div><div style="font-size:10.5px;color:var(--muted);margin-top:2px;line-height:1.4">' + l + '</div></div>'; };
   h += '<div class="card"><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px">'
     + tile(coinBalTotal.toLocaleString('en-GB'), 'BerryCoins in player balances right now')
     + tile(awardsTotal.toLocaleString('en-GB'), 'BerryCoins given as awards, ' + awardEntries + ' logged entries')
+    + tile(predCoinsTotal.toLocaleString('en-GB'), 'BerryCoins earned from predictions since the start')
+    + tile(loginCoinsTotal.toLocaleString('en-GB'), 'BerryCoins from daily logins since the start')
+    + tile(streakBonusTotal.toLocaleString('en-GB'), 'BerryCoins from login streak bonuses')
     + tile(redeemedTotal.toLocaleString('en-GB'), 'BerryCoins spent on approved redemptions')
     + tile(chipsTotal.toLocaleString('en-GB'), 'Chips in circulation, ' + chipRows.length + ' players')
     + tile(stakeAmt.toLocaleString('en-GB'), 'Chips staked all time, ' + stakeRows.length + ' stakes')
@@ -2587,6 +2594,23 @@ function brkEconomyPanel(){
       + 'BerryCoins balance: <b>' + getBerryCoins(sel) + '</b><br>'
       + 'From predictions: ' + ptsCoins + ' &middot; Login coins: ' + loginCoins + ' &middot; Streak bonus: ' + getStreakBonus(sel) + ' &middot; Awards: ' + (ca2.total || 0) + ' &middot; Redeemed: ' + getApprovedSpent(sel) + '<br>'
       + 'Chips balance: <b>' + (c2.bal || 0) + '</b> &middot; Picks credited: ' + (c2.predCredited || 0) + ' &middot; Tour net: ' + (c2.tourNet || 0) + '</div>';
+    var mwMap = {};
+    PL_MATCHES.forEach(function(m){ var pr = (state.predictions[sel] || {})['m' + m.id]; var ac = (state.actuals || {})['m' + m.id]; if(pr && pr.s1 !== undefined && ac && ac.s1 !== undefined){ var rr = calcPoints(pr, ac); if(rr){ if(!mwMap[m.mw]) mwMap[m.mw] = { pts:0, exact:0, correct:0 }; mwMap[m.mw].pts += rr.pts; if(rr.type === 'exact') mwMap[m.mw].exact++; else if(rr.type === 'correct') mwMap[m.mw].correct++; } } });
+    var mwKeys = Object.keys(mwMap).sort(function(a,b){ return a - b; });
+    if(mwKeys.length){ h += '<div style="font-size:12px;font-weight:700;margin:10px 0 4px">Prediction coins by matchweek</div>' + tbl(['Matchweek','Coins','Exact','Correct result'], mwKeys.map(function(k){ var v = mwMap[k]; return '<tr>' + td('MW' + k) + td(String(v.pts)) + td(String(v.exact)) + td(String(v.correct)) + '</tr>'; }).join('')); }
+    var myAwards = []; var lgA = ca2.log || {}; Object.keys(lgA).forEach(function(k){ var e = lgA[k]; if(e) myAwards.push({ ts:e.ts || 0, delta:e.delta, reason:e.reason || '', by:e.by || '' }); }); myAwards.sort(function(a,b){ return b.ts - a.ts; });
+    if(myAwards.length){ h += '<div style="font-size:12px;font-weight:700;margin:10px 0 4px">Awards received</div>' + tbl(['Date','Coins','Reason','By'], myAwards.map(function(r){ return '<tr>' + td(econDT(r.ts)) + td(econDelta(r.delta)) + td(escapeHtml(r.reason)) + td(escapeHtml(r.by)) + '</tr>'; }).join('')); }
+    var myRed = redRows.filter(function(r){ return r.player === sel; });
+    if(myRed.length){ h += '<div style="font-size:12px;font-weight:700;margin:10px 0 4px">Redemptions</div>' + tbl(['Date','Item','Cost','Status'], myRed.map(function(r){ return '<tr>' + td(econDT(r.ts)) + td(escapeHtml(r.reward || r.type || '')) + td(econDelta(-(r.cost || 0))) + td(escapeHtml(r.status || '')) + '</tr>'; }).join('')); }
+    var stPl = 0, stWon = 0; var ms2 = (state.stakes && state.stakes[sel]) || {}; Object.keys(ms2).forEach(function(mk){ var s = ms2[mk]; if(!s) return; stPl += (s.amt || 0); if(s.settled) stWon += (typeof s.chipDelta === 'number') ? s.chipDelta : (s.payout || 0); });
+    var duelNet = 0; Object.keys(state.duels || {}).forEach(function(id){ var d = state.duels[id]; if(!d || (d.from !== sel && d.to !== sel)) return; if(d.status === 'settled'){ if(d.winner === sel) duelNet += (d.ante || 0); else if(d.winner !== 'draw') duelNet -= (d.ante || 0); } else if(d.status === 'active'){ duelNet -= (d.ante || 0); } else if(d.status === 'pending' && d.from === sel){ duelNet -= (d.ante || 0); } });
+    var starterV = c2.started ? BARRACKS.economy.starter : 0;
+    var predCred = (c2.predCredited || 0) * BARRACKS.economy.predict;
+    var gwV = c2.goodwill20261230 ? 300 : 0;
+    var restV = (c2.bal || 0) - starterV - predCred - gwV + stPl - stWon - duelNet;
+    h += '<div style="font-size:12px;font-weight:700;margin:10px 0 4px">Chips account, from the start</div>' + tbl(['Item','Chips'], [
+      ['Starter chips', starterV], ['Prediction credits (' + (c2.predCredited || 0) + ' picks)', predCred], ['Weekly drops, daily logins, streak bonuses and opening adjustments (balancing figure)', restV], ['Goodwill bonus, 30 Dec 2026', gwV], ['Stakes placed', -stPl], ['Stakes won back', stWon], ['Duels (net, settled and held antes)', duelNet], ['<b>Current balance</b>', '<b>' + (c2.bal || 0) + '</b>']
+    ].map(function(r){ return '<tr>' + td(r[0]) + td(typeof r[1] === 'number' ? econDelta(r[1]) : r[1]) + '</tr>'; }).join(''));
     var myLed = [];
     var led2 = c2.ledger || {};
     Object.keys(led2).forEach(function(k){ var e = led2[k]; if(e) myLed.push({ ts:e.ts || 0, delta:e.d, reason:e.r || '' }); });
