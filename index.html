@@ -1640,6 +1640,24 @@ function render(immediate) {
   }
   if(_renderTimer) { clearTimeout(_renderTimer); _renderTimer = null; }
   _renderQueuedAt = 0;
+  // Score entry protection (2026-12-30): a rebuild replaces the content area
+  // HTML, which destroys a focused score input and discards keystrokes that
+  // have not committed yet (the save only fires when the box loses focus).
+  // Any Firebase snapshot landing mid-entry therefore wiped the box and closed
+  // the keypad, so players could not type scores. While a score box is
+  // focused, hold the rebuild and run it as soon as the box loses focus.
+  var _ae = document.activeElement;
+  if(_ae && _ae.getAttribute && _ae.getAttribute('data-match') !== null && _ae.getAttribute('data-side')) {
+    if(!window._renderHoldTimer) {
+      window._renderHoldTimer = setInterval(function() {
+        var a2 = document.activeElement;
+        if(!(a2 && a2.getAttribute && a2.getAttribute('data-match') !== null && a2.getAttribute('data-side'))) {
+          clearInterval(window._renderHoldTimer); window._renderHoldTimer = null; render();
+        }
+      }, 500);
+    }
+    return;
+  }
   if(!currentPlayer) return;
   maybeRecordAdminUid();
   var sbN = document.getElementById('sbName'); if(sbN) sbN.textContent = currentPlayer;
