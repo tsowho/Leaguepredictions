@@ -1664,6 +1664,15 @@ function render(immediate) {
   }
   if(!currentPlayer) return;
   maybeRecordAdminUid();
+  // Duel expiry also needs a trigger after sign in: the duels listener fires
+  // on data changes, which may all land before the admin or Muse player is
+  // known. Run it from here at most once every 30 seconds per client; the
+  // expiry itself only ever touches stale pending duels, so repeats are safe.
+  if((currentPlayer === ADMIN || currentPlayer === 'Muse') && state.duels && !window._duelExpiryTick){
+    window._duelExpiryTick = true;
+    setTimeout(function(){ window._duelExpiryTick = false; }, 30000);
+    if(typeof expireStaleDuels === 'function') expireStaleDuels();
+  }
   var sbN = document.getElementById('sbName'); if(sbN) sbN.textContent = currentPlayer;
   var sbA = document.getElementById('sbAvatar'); if(sbA) sbA.textContent = (currentPlayer[0] || '?').toUpperCase();
   var sbAdmin = document.getElementById('sbAdminTab'); if(sbAdmin) sbAdmin.style.display = (currentPlayer === ADMIN || currentPlayer === 'Muse') ? '' : 'none';
