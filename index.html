@@ -2644,6 +2644,15 @@ function brkEconomyPanel(){
       + 'BerryCoins balance: <b>' + getBerryCoins(sel) + '</b><br>'
       + 'From predictions: ' + ptsCoins + ' &middot; Login coins: ' + loginCoins + ' &middot; Streak bonus: ' + getStreakBonus(sel) + ' &middot; Awards: ' + (ca2.total || 0) + ' &middot; Redeemed: ' + getApprovedSpent(sel) + '<br>'
       + 'Chips balance: <b>' + (c2.bal || 0) + '</b> &middot; Picks credited: ' + (c2.predCredited || 0) + ' &middot; Tour net: ' + (c2.tourNet || 0) + '</div>';
+    var streakNow = 0; try { streakNow = getFullStreak(sel); } catch(e){}
+    h += '<div style="font-size:12px;font-weight:700;margin:10px 0 4px">BerryCoins breakdown</div>' + tbl(['Source','Coins'], [
+      ['Prediction coins (points from resulted matches)', ptsCoins],
+      ['Daily login coins', loginCoins],
+      ['Streak bonus (current streak ' + streakNow + ')', getStreakBonus(sel)],
+      ['Awards and bonuses', (ca2.total || 0)],
+      ['Redeemed', -getApprovedSpent(sel)],
+      ['<b>BerryCoins balance</b>', '<b>' + getBerryCoins(sel) + '</b>']
+    ].map(function(r){ return '<tr>' + td(r[0]) + td(typeof r[1] === 'number' ? econDelta(r[1]) : r[1]) + '</tr>'; }).join(''));
     var mwMap = {};
     PL_MATCHES.forEach(function(m){ var pr = (state.predictions[sel] || {})['m' + m.id]; var ac = (state.actuals || {})['m' + m.id]; if(pr && pr.s1 !== undefined && ac && ac.s1 !== undefined){ var rr = calcPoints(pr, ac); if(rr){ if(!mwMap[m.mw]) mwMap[m.mw] = { pts:0, exact:0, correct:0 }; mwMap[m.mw].pts += rr.pts; if(rr.type === 'exact') mwMap[m.mw].exact++; else if(rr.type === 'correct') mwMap[m.mw].correct++; } } });
     var mwKeys = Object.keys(mwMap).sort(function(a,b){ return a - b; });
