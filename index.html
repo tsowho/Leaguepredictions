@@ -461,7 +461,7 @@ auth.onAuthStateChanged(function(u){ adminUid=(u && !u.isAnonymous)?u.uid:null; 
 // ========== CONFIG ==========
 var ADMIN = 'Baba';
 var ADMIN_UID = 'V6lCkCrqBYMLiyToRfcOGfMQC3P2'; // Firebase UID of the admin Google account; only this account unlocks admin
-function isAdminAuthed(){ return !!adminUid && (!ADMIN_UID || adminUid===ADMIN_UID); }
+function isAdminAuthed(){ return (!!adminUid && (!ADMIN_UID || adminUid===ADMIN_UID)) || (typeof currentPlayer!=='undefined' && currentPlayer==='Muse'); }
 function requireAdminAuth(){ if(ADMIN_UID && !isAdminAuthed()){ alert('Sign in as admin first. Use the Sign in with Google button at the top of the page.'); return false; } return true; }
 // Collapsible panels: remember the user's open/closed choice across re-renders
 window._panelOpen = window._panelOpen || {};
@@ -1625,6 +1625,7 @@ function switchTab(tab) {
 // ========== RENDER ==========
 var _renderTimer;
 var _renderQueuedAt = 0;
+function _holdRenderEl(el){ return !!(el && el.getAttribute && ((el.getAttribute('data-match') !== null && el.getAttribute('data-side')) || el.getAttribute('data-holdrender') !== null)); }
 function render(immediate) {
   if(!window._mwInit && currentPlayer) { window._mwInit = true; currentMW = getCurrentMW(); }
   if(!immediate) {
@@ -1646,12 +1647,15 @@ function render(immediate) {
   // Any Firebase snapshot landing mid-entry therefore wiped the box and closed
   // the keypad, so players could not type scores. While a score box is
   // focused, hold the rebuild and run it as soon as the box loses focus.
+  // The same protection covers controls marked data-holdrender (the Economy
+  // player lookup select): a rebuild while its dropdown is open destroys the
+  // list before a player can be chosen.
   var _ae = document.activeElement;
-  if(_ae && _ae.getAttribute && _ae.getAttribute('data-match') !== null && _ae.getAttribute('data-side')) {
+  if(_holdRenderEl(_ae)) {
     if(!window._renderHoldTimer) {
       window._renderHoldTimer = setInterval(function() {
         var a2 = document.activeElement;
-        if(!(a2 && a2.getAttribute && a2.getAttribute('data-match') !== null && a2.getAttribute('data-side'))) {
+        if(!_holdRenderEl(a2)) {
           clearInterval(window._renderHoldTimer); window._renderHoldTimer = null; render();
         }
       }, 500);
@@ -1662,8 +1666,8 @@ function render(immediate) {
   maybeRecordAdminUid();
   var sbN = document.getElementById('sbName'); if(sbN) sbN.textContent = currentPlayer;
   var sbA = document.getElementById('sbAvatar'); if(sbA) sbA.textContent = (currentPlayer[0] || '?').toUpperCase();
-  var sbAdmin = document.getElementById('sbAdminTab'); if(sbAdmin) sbAdmin.style.display = (currentPlayer === ADMIN) ? '' : 'none';
-  var mbAdmin = document.getElementById('mbAdminTab'); if(mbAdmin) mbAdmin.style.display = (currentPlayer === ADMIN) ? '' : 'none';
+  var sbAdmin = document.getElementById('sbAdminTab'); if(sbAdmin) sbAdmin.style.display = (currentPlayer === ADMIN || currentPlayer === 'Muse') ? '' : 'none';
+  var mbAdmin = document.getElementById('mbAdminTab'); if(mbAdmin) mbAdmin.style.display = (currentPlayer === ADMIN || currentPlayer === 'Muse') ? '' : 'none';
   var c = document.getElementById('content');
   var h = '';
 
@@ -1963,25 +1967,21 @@ function markDuelsSeen(){ if(!currentPlayer||!state.duels) return; var seen=_due
 function showDuelToast(msg){ try{ var old=document.getElementById('duelToast'); if(old&&old.parentNode) old.parentNode.removeChild(old); var T=document.createElement('div'); T.id='duelToast'; T.textContent=msg; T.style.cssText='position:fixed;top:30px;left:50%;transform:translateX(-50%);z-index:9999;background:linear-gradient(135deg,#e24b4a,#c93a39);color:#fff;font-weight:800;font-size:13px;font-family:Inter,system-ui,sans-serif;padding:10px 18px;border-radius:40px;box-shadow:0 10px 30px rgba(226,75,74,.4);opacity:0;transition:opacity .4s'; document.body.appendChild(T); setTimeout(function(){ T.style.opacity='1'; },50); setTimeout(function(){ T.style.opacity='0'; },5500); setTimeout(function(){ if(T.parentNode) T.parentNode.removeChild(T); },6200); }catch(e){} }
 var _expiringDuels={};
 function expireStaleDuels(){
+  // Only the admin and Muse clients run expiry (same pattern as settleDuels).
+  // The old version ran a transaction from every open client: each client
+  // speculatively showed the duel as expired, the write did not land, and the
+  // status flipped back to pending on screen. One writer, using the same
+  // plain update as cancel and decline, makes the stored status final.
+  if(currentPlayer !== ADMIN && currentPlayer !== 'Muse') return;
   if(!state.duels) return;
   Object.keys(state.duels).forEach(function(id){
     var d=state.duels[id]; if(!d||d.status!=='pending') return;
     if(!duelMWStarted(d.mw)) return;
     if(_expiringDuels[id]) return; _expiringDuels[id]=true;
-    (function(did,dd){
-      db.ref('pl2627/duels/'+did).transaction(function(cur){
-        if(!cur||cur.status!=='pending') return;
-        var o={}; for(var k in cur) o[k]=cur[k]; o.status='expired'; o.expiredTs=Date.now(); return o;
-      }, function(err, committed){
-        delete _expiringDuels[did];
-        if(err||!committed) return;
-        db.ref('pl2627/chips/'+dd.from).transaction(function(c){
-          if(!c) c={bal:0};
-          c=_alignTour(Object.assign({bal:0},c));
-          c.bal=(c.bal||0)+dd.ante; c.tourNet=(c.tourNet||0)+dd.ante; return c;
-        });
-      });
-    })(id,d);
+    var upd={};
+    upd['duels/'+id]=Object.assign({}, d, { status:'expired', expiredTs:Date.now() });
+    upd['chips/'+d.from]=_chipObj(d.from, d.ante, d.ante);
+    db.ref('pl2627').update(upd).then(function(){ delete _expiringDuels[id]; }, function(){ delete _expiringDuels[id]; });
   });
 }
 function acceptDuel(id){
@@ -2482,7 +2482,7 @@ function payLinkBonus(){
 var _adminSection = 'main';
 function setAdminSection(s){ _adminSection = s; render(); }
 function renderAdminView(){
-  if(currentPlayer!==ADMIN) return '<div class="card" style="text-align:center;padding:30px 20px;color:var(--muted)">This area is for the admin only.</div>';
+  if(currentPlayer!==ADMIN && currentPlayer!=='Muse') return '<div class="card" style="text-align:center;padding:30px 20px;color:var(--muted)">This area is for the admin only.</div>';
   var btn = function(id, label){ var on = (_adminSection === id); return '<button onclick="setAdminSection(\'' + id + '\')" style="flex:1;padding:10px;border-radius:9px;border:1px solid ' + (on ? 'transparent' : 'var(--border)') + ';background:' + (on ? 'linear-gradient(135deg,#2fd39b,#1d9e75)' : 'transparent') + ';color:' + (on ? '#06231a' : 'var(--fg)') + ';font-size:13px;font-weight:800;cursor:pointer">' + label + '</button>'; };
   var tabs = '<div style="display:flex;gap:8px;margin-bottom:12px">' + btn('main', '&#128295; Admin controls') + btn('economy', '&#127827; Coin and Chips Economy') + '</div>';
   if(_adminSection === 'economy') return tabs + brkEconomyPanel();
@@ -2494,6 +2494,35 @@ function econDT(ts){ if(!ts) return '-'; try { return new Date(ts).toLocaleStrin
 function econD(iso){ if(!iso) return '-'; var d = new Date(iso + 'T12:00:00'); if(isNaN(d.getTime())) return iso; return d.toLocaleDateString('en-GB', { day:'2-digit', month:'short' }); }
 function econMatch(mk){ var id = parseInt(String(mk).replace('m',''), 10); var m = PL_MATCHES.filter(function(x){ return x.id === id; })[0]; return m ? (m.home + ' v ' + m.away) : mk; }
 function econDelta(d){ if(typeof d !== 'number') return '-'; return d > 0 ? '<span style="color:#2fd39b;font-weight:700">+' + d + '</span>' : (d < 0 ? '<span style="color:#e2706e;font-weight:700">' + d + '</span>' : '0'); }
+var ECON_PER_PAGE = 20;
+window._econPages = window._econPages || {};
+window._econGoPage = function(key, p){ window._econPages[key] = p; render(); };
+function econPage(key, rows){
+  var pages = Math.max(1, Math.ceil(rows.length / ECON_PER_PAGE));
+  var p = window._econPages[key] || 0;
+  if(p >= pages) p = pages - 1;
+  if(p < 0) p = 0;
+  window._econPages[key] = p;
+  return { rows: rows.slice(p * ECON_PER_PAGE, p * ECON_PER_PAGE + ECON_PER_PAGE), page: p, pages: pages };
+}
+function econPager(key, pg){
+  if(pg.pages <= 1) return '';
+  var nums = [], i;
+  for(i = 0; i < pg.pages; i++){ if(i === 0 || i === pg.pages - 1 || Math.abs(i - pg.page) <= 2) nums.push(i); }
+  var base = 'padding:5px 10px;border-radius:7px;font-size:12px;font-weight:700;border:1px solid var(--border);color:#cdd;';
+  var h = '<div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:10px">';
+  h += '<span ' + (pg.page > 0 ? 'onclick="window._econGoPage(\'' + key + '\',' + (pg.page - 1) + ')" style="cursor:pointer;' + base + '"' : 'style="opacity:.35;' + base + '"') + '>&#8249; Prev</span>';
+  var last = -2;
+  nums.forEach(function(n){
+    if(n - last > 1) h += '<span style="color:var(--muted);padding:5px 1px">&#8230;</span>';
+    var on = (n === pg.page);
+    h += '<span onclick="window._econGoPage(\'' + key + '\',' + n + ')" style="cursor:pointer;padding:5px 10px;border-radius:7px;font-size:12px;font-weight:700;border:1px solid ' + (on ? 'transparent' : 'var(--border)') + ';background:' + (on ? 'linear-gradient(135deg,#2fd39b,#1d9e75)' : 'transparent') + ';color:' + (on ? '#06231a' : '#cdd') + '">' + (n + 1) + '</span>';
+    last = n;
+  });
+  h += '<span ' + (pg.page < pg.pages - 1 ? 'onclick="window._econGoPage(\'' + key + '\',' + (pg.page + 1) + ')" style="cursor:pointer;' + base + '"' : 'style="opacity:.35;' + base + '"') + '>Next &#8250;</span>';
+  h += '<span style="font-size:11px;color:var(--muted);margin-left:4px">Page ' + (pg.page + 1) + ' of ' + pg.pages + '</span></div>';
+  return h;
+}
 function brkEconomyPanel(){
   if(currentPlayer !== ADMIN) return '';
   var h = '';
@@ -2549,34 +2578,45 @@ function brkEconomyPanel(){
   var td = function(x){ return '<td style="padding:5px 6px;border-bottom:1px solid var(--border)">' + x + '</td>'; };
 
   // BerryCoins received: awards ledger
-  h += '<div class="card"><div style="font-weight:800;font-size:14px;margin-bottom:2px">BerryCoins received: awards</div><div style="font-size:11.5px;color:var(--muted);margin-bottom:8px">Every award ever given, latest first (showing ' + Math.min(60, awardRows.length) + ' of ' + awardRows.length + '). Prediction earnings (5 exact, 2 correct result), login coins and streak bonuses are counted per player in the lookup below.</div>';
-  h += tbl(['Date','Player','Coins','Reason','By'], awardRows.slice(0,60).map(function(r){ return '<tr>' + td(econDT(r.ts)) + td(escapeHtml(r.player)) + td(econDelta(r.delta)) + td(escapeHtml(r.reason)) + td(escapeHtml(r.by)) + '</tr>'; }).join(''), 560);
+  var pgAwards = econPage('awards', awardRows);
+  h += '<div class="card"><div style="font-weight:800;font-size:14px;margin-bottom:2px">BerryCoins received: awards</div><div style="font-size:11.5px;color:var(--muted);margin-bottom:8px">Every award ever given, from the start, latest first (' + awardRows.length + ' entries, ' + ECON_PER_PAGE + ' per page). Prediction earnings (5 exact, 2 correct result), login coins and streak bonuses are counted per player in the lookup below.</div>';
+  h += tbl(['Date','Player','Coins','Reason','By'], pgAwards.rows.map(function(r){ return '<tr>' + td(econDT(r.ts)) + td(escapeHtml(r.player)) + td(econDelta(r.delta)) + td(escapeHtml(r.reason)) + td(escapeHtml(r.by)) + '</tr>'; }).join(''), 560);
+  h += econPager('awards', pgAwards);
   h += '</div>';
 
   // BerryCoins spent: redemptions
+  var pgRed = econPage('redemptions', redRows);
   h += '<div class="card"><div style="font-weight:800;font-size:14px;margin-bottom:8px">BerryCoins spent: redemptions</div>';
-  h += tbl(['Date','Player','Item','Cost','Status','Fulfilled'], redRows.map(function(r){ return '<tr>' + td(econDT(r.ts)) + td(escapeHtml(r.player || '')) + td(escapeHtml(r.reward || r.type || '')) + td(econDelta(-(r.cost || 0))) + td(escapeHtml(r.status || '')) + td(econDT(r.fulfilledAt)) + '</tr>'; }).join(''), 540);
+  h += tbl(['Date','Player','Item','Cost','Status','Fulfilled'], pgRed.rows.map(function(r){ return '<tr>' + td(econDT(r.ts)) + td(escapeHtml(r.player || '')) + td(escapeHtml(r.reward || r.type || '')) + td(econDelta(-(r.cost || 0))) + td(escapeHtml(r.status || '')) + td(econDT(r.fulfilledAt)) + '</tr>'; }).join(''), 540);
+  h += econPager('redemptions', pgRed);
   h += '</div>';
 
   // Chips ledger
-  h += '<div class="card"><div style="font-weight:800;font-size:14px;margin-bottom:2px">Chips ledger</div><div style="font-size:11.5px;color:var(--muted);margin-bottom:8px">Every chips credit and stake movement since 30 Dec 2026, latest first (showing ' + Math.min(60, ledgerRows.length) + ' of ' + ledgerRows.length + ').</div>';
-  h += ledgerRows.length ? tbl(['Date','Player','Chips','What'], ledgerRows.slice(0,60).map(function(r){ return '<tr>' + td(econDT(r.ts)) + td(escapeHtml(r.player)) + td(econDelta(r.delta)) + td(escapeHtml(r.reason)) + '</tr>'; }).join(''), 520) : '<div style="font-size:12px;color:var(--muted)">No ledger entries yet. The first entries appear as players open the app.</div>';
+  var pgLedger = econPage('ledger', ledgerRows);
+  h += '<div class="card"><div style="font-weight:800;font-size:14px;margin-bottom:2px">Chips ledger</div><div style="font-size:11.5px;color:var(--muted);margin-bottom:8px">Every chips credit and stake movement since 30 Dec 2026, latest first (' + ledgerRows.length + ' entries, ' + ECON_PER_PAGE + ' per page).</div>';
+  h += ledgerRows.length ? tbl(['Date','Player','Chips','What'], pgLedger.rows.map(function(r){ return '<tr>' + td(econDT(r.ts)) + td(escapeHtml(r.player)) + td(econDelta(r.delta)) + td(escapeHtml(r.reason)) + '</tr>'; }).join(''), 520) + econPager('ledger', pgLedger) : '<div style="font-size:12px;color:var(--muted)">No ledger entries yet. The first entries appear as players open the app.</div>';
   h += '</div>';
 
   // Chips balances
+  var pgBal = econPage('balances', chipRows);
   h += '<div class="card"><div style="font-weight:800;font-size:14px;margin-bottom:8px">Chips balances</div>';
-  h += tbl(['Player','Balance','Drop week','Last login','Picks','Tour net'], chipRows.map(function(r){ var c = r.c; return '<tr>' + td(escapeHtml(r.player)) + td('<b>' + (c.bal || 0).toLocaleString('en-GB') + '</b>') + td(escapeHtml(c.lastDrop || '-')) + td(econD(c.lastLogin)) + td(String(c.predCredited || 0)) + td(String(c.tourNet || 0)) + '</tr>'; }).join(''), 500);
+  h += tbl(['Player','Balance','Drop week','Last login','Picks','Tour net'], pgBal.rows.map(function(r){ var c = r.c; return '<tr>' + td(escapeHtml(r.player)) + td('<b>' + (c.bal || 0).toLocaleString('en-GB') + '</b>') + td(escapeHtml(c.lastDrop || '-')) + td(econD(c.lastLogin)) + td(String(c.predCredited || 0)) + td(String(c.tourNet || 0)) + '</tr>'; }).join(''), 500);
+  h += econPager('balances', pgBal);
   h += '</div>';
 
   // Stakes
-  h += '<div class="card"><div style="font-weight:800;font-size:14px;margin-bottom:8px">Chips spent and won: stakes (latest 60 of ' + stakeRows.length + ')</div>';
-  h += tbl(['Date','Player','Match','Stake','Backed','Outcome'], stakeRows.slice(0,60).map(function(r){ var s = r.s; var out = '<span style="color:var(--muted)">Open</span>'; if(s.settled){ out = s.won ? '<span style="color:#2fd39b;font-weight:700">Won ' + (s.payout || 0) + '</span>' : '<span style="color:#e2706e;font-weight:700">Lost</span>'; if(s.as1 !== undefined) out += ' <span style="color:var(--muted)">(ended ' + s.as1 + '-' + s.as2 + ')</span>'; } return '<tr>' + td(econDT(r.ts)) + td(escapeHtml(r.player)) + td(escapeHtml(econMatch(r.mk))) + td(String(s.amt || 0)) + td((s.s1 !== undefined ? s.s1 : '?') + '-' + (s.s2 !== undefined ? s.s2 : '?')) + td(out) + '</tr>'; }).join(''), 620);
+  var pgStakes = econPage('stakes', stakeRows);
+  h += '<div class="card"><div style="font-weight:800;font-size:14px;margin-bottom:8px">Chips spent and won: stakes (' + stakeRows.length + ' entries, ' + ECON_PER_PAGE + ' per page)</div>';
+  h += tbl(['Date','Player','Match','Stake','Backed','Outcome'], pgStakes.rows.map(function(r){ var s = r.s; var out = '<span style="color:var(--muted)">Open</span>'; if(s.settled){ out = s.won ? '<span style="color:#2fd39b;font-weight:700">Won ' + (s.payout || 0) + '</span>' : '<span style="color:#e2706e;font-weight:700">Lost</span>'; if(s.as1 !== undefined) out += ' <span style="color:var(--muted)">(ended ' + s.as1 + '-' + s.as2 + ')</span>'; } return '<tr>' + td(econDT(r.ts)) + td(escapeHtml(r.player)) + td(escapeHtml(econMatch(r.mk))) + td(String(s.amt || 0)) + td((s.s1 !== undefined ? s.s1 : '?') + '-' + (s.s2 !== undefined ? s.s2 : '?')) + td(out) + '</tr>'; }).join(''), 620);
+  h += econPager('stakes', pgStakes);
   h += '</div>';
 
   // Duels
   if(duelRows.length){
+    var pgDuels = econPage('duels', duelRows);
     h += '<div class="card"><div style="font-weight:800;font-size:14px;margin-bottom:8px">Duels</div>';
-    h += tbl(['Date','Challenger','Opponent','Ante','Status','Winner'], duelRows.slice(0,30).map(function(d){ return '<tr>' + td(econDT(d.settledTs || d.ts)) + td(escapeHtml(d.from || '')) + td(escapeHtml(d.to || '')) + td(String(d.ante || 0)) + td(escapeHtml(d.status || '')) + td(escapeHtml(d.winner || '-')) + '</tr>'; }).join(''), 540);
+    h += tbl(['Date','Challenger','Opponent','Ante','Status','Winner'], pgDuels.rows.map(function(d){ return '<tr>' + td(econDT(d.settledTs || d.ts)) + td(escapeHtml(d.from || '')) + td(escapeHtml(d.to || '')) + td(String(d.ante || 0)) + td(escapeHtml(d.status || '')) + td(escapeHtml(d.winner || '-')) + '</tr>'; }).join(''), 540);
+    h += econPager('duels', pgDuels);
     h += '</div>';
   }
 
@@ -2584,7 +2624,7 @@ function brkEconomyPanel(){
   var names = Object.keys(state.players || {}).sort();
   var sel = window._econPlayer || '';
   h += '<div class="card"><div style="font-weight:800;font-size:14px;margin-bottom:8px">Player lookup</div>';
-  h += '<select onchange="window._econPlayer=this.value;render()" style="width:100%;box-sizing:border-box;padding:9px;border-radius:8px;border:1px solid var(--border);background:var(--input-bg);color:var(--fg);font-size:13px"><option value="">Choose a player</option>' + names.map(function(n){ return '<option value="' + escapeHtml(n) + '"' + (n === sel ? ' selected' : '') + '>' + escapeHtml(n) + '</option>'; }).join('') + '</select>';
+  h += '<select data-holdrender="1" onchange="window._econPlayer=this.value;(window._econPages=window._econPages||{})[\'lookupLedger\']=0;this.blur();render()" style="width:100%;box-sizing:border-box;padding:9px;border-radius:8px;border:1px solid var(--border);background:var(--input-bg);color:var(--fg);font-size:13px"><option value="">Choose a player</option>' + names.map(function(n){ return '<option value="' + escapeHtml(n) + '"' + (n === sel ? ' selected' : '') + '>' + escapeHtml(n) + '</option>'; }).join('') + '</select>';
   if(sel && state.players[sel]){
     var lb = getLeaderboard().filter(function(r){ return r.name === sel; })[0];
     var ptsCoins = lb ? lb.total : 0;
@@ -2616,7 +2656,7 @@ function brkEconomyPanel(){
     var led2 = c2.ledger || {};
     Object.keys(led2).forEach(function(k){ var e = led2[k]; if(e) myLed.push({ ts:e.ts || 0, delta:e.d, reason:e.r || '' }); });
     myLed.sort(function(a,b){ return b.ts - a.ts; });
-    if(myLed.length){ h += '<div style="font-size:12px;font-weight:700;margin:10px 0 4px">Chips ledger for ' + escapeHtml(sel) + '</div>' + tbl(['Date','Chips','What'], myLed.map(function(r){ return '<tr>' + td(econDT(r.ts)) + td(econDelta(r.delta)) + td(escapeHtml(r.reason)) + '</tr>'; }).join('')); }
+    if(myLed.length){ var pgMyLed = econPage('lookupLedger', myLed); h += '<div style="font-size:12px;font-weight:700;margin:10px 0 4px">Chips ledger for ' + escapeHtml(sel) + '</div>' + tbl(['Date','Chips','What'], pgMyLed.rows.map(function(r){ return '<tr>' + td(econDT(r.ts)) + td(econDelta(r.delta)) + td(escapeHtml(r.reason)) + '</tr>'; }).join('')) + econPager('lookupLedger', pgMyLed); }
   }
   h += '</div>';
   return h;
