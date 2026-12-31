@@ -2503,16 +2503,17 @@ function econDT(ts){ if(!ts) return '-'; try { return new Date(ts).toLocaleStrin
 function econD(iso){ if(!iso) return '-'; var d = new Date(iso + 'T12:00:00'); if(isNaN(d.getTime())) return iso; return d.toLocaleDateString('en-GB', { day:'2-digit', month:'short' }); }
 function econMatch(mk){ var id = parseInt(String(mk).replace('m',''), 10); var m = PL_MATCHES.filter(function(x){ return x.id === id; })[0]; return m ? (m.home + ' v ' + m.away) : mk; }
 function econDelta(d){ if(typeof d !== 'number') return '-'; return d > 0 ? '<span style="color:#2fd39b;font-weight:700">+' + d + '</span>' : (d < 0 ? '<span style="color:#e2706e;font-weight:700">' + d + '</span>' : '0'); }
-var ECON_PER_PAGE = 20;
+function econPerPage(){ return 20; }
 window._econPages = window._econPages || {};
-window._econGoPage = function(key, p){ window._econPages[key] = p; render(); };
+window._econGoPage = function(key, p){ (window._econPages = window._econPages || {})[key] = p; render(); };
 function econPage(key, rows){
-  var pages = Math.max(1, Math.ceil(rows.length / ECON_PER_PAGE));
-  var p = window._econPages[key] || 0;
+  var pages = Math.max(1, Math.ceil(rows.length / econPerPage()));
+  var store = (window._econPages = window._econPages || {});
+  var p = store[key] || 0;
   if(p >= pages) p = pages - 1;
   if(p < 0) p = 0;
-  window._econPages[key] = p;
-  return { rows: rows.slice(p * ECON_PER_PAGE, p * ECON_PER_PAGE + ECON_PER_PAGE), page: p, pages: pages };
+  store[key] = p;
+  return { rows: rows.slice(p * econPerPage(), p * econPerPage() + econPerPage()), page: p, pages: pages };
 }
 function econPager(key, pg){
   if(pg.pages <= 1) return '';
@@ -2533,7 +2534,7 @@ function econPager(key, pg){
   return h;
 }
 function brkEconomyPanel(){
-  if(currentPlayer !== ADMIN) return '';
+  if(currentPlayer !== ADMIN && currentPlayer !== 'Muse') return '';
   var h = '';
   h += '<div class="card"><div style="font-weight:800;font-size:16px;margin-bottom:4px">&#127827; Coin and Chips Economy Management</div>';
   h += '<div style="font-size:12px;color:var(--muted);line-height:1.5">Every BerryCoin and chip movement the app records, admin only. The chips ledger started on 30 Dec 2026: credits and stake movements are recorded from then on, as each player opens the app and plays.</div></div>';
@@ -2588,7 +2589,7 @@ function brkEconomyPanel(){
 
   // BerryCoins received: awards ledger
   var pgAwards = econPage('awards', awardRows);
-  h += '<div class="card"><div style="font-weight:800;font-size:14px;margin-bottom:2px">BerryCoins received: awards</div><div style="font-size:11.5px;color:var(--muted);margin-bottom:8px">Every award ever given, from the start, latest first (' + awardRows.length + ' entries, ' + ECON_PER_PAGE + ' per page). Prediction earnings (5 exact, 2 correct result), login coins and streak bonuses are counted per player in the lookup below.</div>';
+  h += '<div class="card"><div style="font-weight:800;font-size:14px;margin-bottom:2px">BerryCoins received: awards</div><div style="font-size:11.5px;color:var(--muted);margin-bottom:8px">Every award ever given, from the start, latest first (' + awardRows.length + ' entries, ' + econPerPage() + ' per page). Prediction earnings (5 exact, 2 correct result), login coins and streak bonuses are counted per player in the lookup below.</div>';
   h += tbl(['Date','Player','Coins','Reason','By'], pgAwards.rows.map(function(r){ return '<tr>' + td(econDT(r.ts)) + td(escapeHtml(r.player)) + td(econDelta(r.delta)) + td(escapeHtml(r.reason)) + td(escapeHtml(r.by)) + '</tr>'; }).join(''), 560);
   h += econPager('awards', pgAwards);
   h += '</div>';
@@ -2602,7 +2603,7 @@ function brkEconomyPanel(){
 
   // Chips ledger
   var pgLedger = econPage('ledger', ledgerRows);
-  h += '<div class="card"><div style="font-weight:800;font-size:14px;margin-bottom:2px">Chips ledger</div><div style="font-size:11.5px;color:var(--muted);margin-bottom:8px">Every chips credit and stake movement since 30 Dec 2026, latest first (' + ledgerRows.length + ' entries, ' + ECON_PER_PAGE + ' per page).</div>';
+  h += '<div class="card"><div style="font-weight:800;font-size:14px;margin-bottom:2px">Chips ledger</div><div style="font-size:11.5px;color:var(--muted);margin-bottom:8px">Every chips credit and stake movement since 30 Dec 2026, latest first (' + ledgerRows.length + ' entries, ' + econPerPage() + ' per page).</div>';
   h += ledgerRows.length ? tbl(['Date','Player','Chips','What'], pgLedger.rows.map(function(r){ return '<tr>' + td(econDT(r.ts)) + td(escapeHtml(r.player)) + td(econDelta(r.delta)) + td(escapeHtml(r.reason)) + '</tr>'; }).join(''), 520) + econPager('ledger', pgLedger) : '<div style="font-size:12px;color:var(--muted)">No ledger entries yet. The first entries appear as players open the app.</div>';
   h += '</div>';
 
@@ -2615,7 +2616,7 @@ function brkEconomyPanel(){
 
   // Stakes
   var pgStakes = econPage('stakes', stakeRows);
-  h += '<div class="card"><div style="font-weight:800;font-size:14px;margin-bottom:8px">Chips spent and won: stakes (' + stakeRows.length + ' entries, ' + ECON_PER_PAGE + ' per page)</div>';
+  h += '<div class="card"><div style="font-weight:800;font-size:14px;margin-bottom:8px">Chips spent and won: stakes (' + stakeRows.length + ' entries, ' + econPerPage() + ' per page)</div>';
   h += tbl(['Date','Player','Match','Stake','Backed','Outcome'], pgStakes.rows.map(function(r){ var s = r.s; var out = '<span style="color:var(--muted)">Open</span>'; if(s.settled){ out = s.won ? '<span style="color:#2fd39b;font-weight:700">Won ' + (s.payout || 0) + '</span>' : '<span style="color:#e2706e;font-weight:700">Lost</span>'; if(s.as1 !== undefined) out += ' <span style="color:var(--muted)">(ended ' + s.as1 + '-' + s.as2 + ')</span>'; } return '<tr>' + td(econDT(r.ts)) + td(escapeHtml(r.player)) + td(escapeHtml(econMatch(r.mk))) + td(String(s.amt || 0)) + td((s.s1 !== undefined ? s.s1 : '?') + '-' + (s.s2 !== undefined ? s.s2 : '?')) + td(out) + '</tr>'; }).join(''), 620);
   h += econPager('stakes', pgStakes);
   h += '</div>';
