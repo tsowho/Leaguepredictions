@@ -421,13 +421,46 @@ body.theme-light .match-inputs input { background:#eef2f6; }
 <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-database.js"></script>
 <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-auth.js"></script>
 <script>
-// Firebase config - reuse existing project
-firebase.initializeApp({
+// Firebase config. The UAT copy of this app is served from the
+// Leaguepredictions-UAT GitHub Pages site and talks to the UAT Firebase
+// project (test data only). Everywhere else talks to the live project.
+var IS_UAT = /leaguepredictions-uat/i.test(location.hostname + location.pathname);
+if(IS_UAT){
+  // Keep saved logins and settings apart from the live app on this domain.
+  try {
+    var _lsGet = Storage.prototype.getItem, _lsSet = Storage.prototype.setItem, _lsRem = Storage.prototype.removeItem;
+    Storage.prototype.getItem = function(k){ return this === window.localStorage ? _lsGet.call(this, 'uat_' + k) : _lsGet.call(this, k); };
+    Storage.prototype.setItem = function(k, v){ return this === window.localStorage ? _lsSet.call(this, 'uat_' + k, v) : _lsSet.call(this, k, v); };
+    Storage.prototype.removeItem = function(k){ return this === window.localStorage ? _lsRem.call(this, 'uat_' + k) : _lsRem.call(this, k); };
+  } catch(e){}
+}
+firebase.initializeApp(IS_UAT ? {
+  apiKey: "AIzaSyBz1X5b9hd5bJBVLDiiNY_7ZakYv-TANPA",
+  authDomain: "berry-predictions-uat.firebaseapp.com",
+  databaseURL: "https://berry-predictions-uat-default-rtdb.firebaseio.com",
+  projectId: "berry-predictions-uat"
+} : {
   apiKey: "AIzaSyCnIjQswJgCnf7h46X-mOqmiUw3L4kGjGA",
   authDomain: "auth.berrypredictions.com",
   databaseURL: "https://wc2026-predictions-3873b-default-rtdb.firebaseio.com",
   projectId: "wc2026-predictions-3873b"
 });
+if(IS_UAT){
+  document.title = 'UAT TEST - Berry Predictions';
+  var _uatTries = 0;
+  var _uatIv = setInterval(function(){
+    _uatTries++;
+    if(document.body){
+      var d = document.createElement('div');
+      d.textContent = 'UAT TEST ENVIRONMENT - not the live app - test data only';
+      d.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:999999;background:#b3541e;color:#fff;font-size:12.5px;font-weight:800;text-align:center;padding:7px 10px;letter-spacing:.4px';
+      document.body.appendChild(d);
+      document.body.style.paddingTop = '34px';
+      clearInterval(_uatIv);
+    }
+    if(_uatTries > 40) clearInterval(_uatIv);
+  }, 250);
+}
 var db = firebase.database();
 var auth = firebase.auth();
 
@@ -460,7 +493,7 @@ auth.onAuthStateChanged(function(u){ adminUid=(u && !u.isAnonymous)?u.uid:null; 
 
 // ========== CONFIG ==========
 var ADMIN = 'Baba';
-var ADMIN_UID = 'V6lCkCrqBYMLiyToRfcOGfMQC3P2'; // Firebase UID of the admin Google account; only this account unlocks admin
+var ADMIN_UID = IS_UAT ? '' : 'V6lCkCrqBYMLiyToRfcOGfMQC3P2'; // Firebase UID of the admin Google account; only this account unlocks admin. On UAT the UID is locked in after the first admin Google sign-in there.
 function isAdminAuthed(){ return (!!adminUid && (!ADMIN_UID || adminUid===ADMIN_UID)) || (typeof currentPlayer!=='undefined' && currentPlayer==='Muse'); }
 function requireAdminAuth(){ if(ADMIN_UID && !isAdminAuthed()){ alert('Sign in as admin first. Use the Sign in with Google button at the top of the page.'); return false; } return true; }
 // Collapsible panels: remember the user's open/closed choice across re-renders
