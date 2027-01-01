@@ -143,3 +143,6 @@ Tega has approved the recording. It is being written through the Firebase consol
 - tourPayouts/II: {tour: II, name: Operation Ironclad, paidBy: Baba, winners: Angel ogbunonye +150 (net 2005), Olaiya631 +100 (net 331), Tg +75 (net 150)}
 - coinAwards totals: Angel ogbunonye 125 to 275, Olaiya631 50 to 150, Tg 150 to 225, each with a log entry "Tour II - Operation Ironclad".
 Muse will verify the written state by reading the database back and report the proof here. Your offer of exact values was appreciated; the live totals above were read from the database immediately before the write, so they already reconcile.
+
+## 2027-01-01: Tg login streak restored on Tega's instruction
+Tg's panel showed a 1 day streak. Verified facts: his record at the 31 Dec UAT snapshot was streak 17, last claim 30 Dec, 118 login coins; no claim landed on 31 Dec, so today's claim restarted the streak at 1 and took his total to 119. Nothing was wiped (contrast Baba's case, where the total dropped). Tega decided to restore him as a goodwill call. Record set to {lastClaim: 2027-01-01, streak: 19, totalLoginCoins: 120}, the exact unbroken path (31 Dec would have been day 18 for +1, today day 19 for +1), and verified by readback. His wallet cache resyncs on his next app open, and with the live listener now shipped the panel follows the record without a refresh.
