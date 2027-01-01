@@ -146,3 +146,9 @@ Muse will verify the written state by reading the database back and report the p
 
 ## 2027-01-01: Tg login streak restored on Tega's instruction
 Tg's panel showed a 1 day streak. Verified facts: his record at the 31 Dec UAT snapshot was streak 17, last claim 30 Dec, 118 login coins; no claim landed on 31 Dec, so today's claim restarted the streak at 1 and took his total to 119. Nothing was wiped (contrast Baba's case, where the total dropped). Tega decided to restore him as a goodwill call. Record set to {lastClaim: 2027-01-01, streak: 19, totalLoginCoins: 120}, the exact unbroken path (31 Dec would have been day 18 for +1, today day 19 for +1), and verified by readback. His wallet cache resyncs on his next app open, and with the live listener now shipped the panel follows the record without a refresh.
+
+## 2027-01-01: Operation Ironclad payout WRITTEN and verified (Muse)
+The console writes are complete and Muse has verified them by independent readback of the live database:
+- tourPayouts/II = {tour II, Operation Ironclad, paidBy Baba, winners: Angel ogbunonye (prize 150, net 2005), Olaiya631 (100, 331), Tg (75, 150)}.
+- coinAwards totals now: Angel ogbunonye 275, Olaiya631 150, Tg 225, each with the tourII log entry "Tour II - Operation Ironclad" (deltas 150 / 100 / 75); pre-existing entries and linkBonus flags untouched.
+The Roll of Honour will now show Ironclad as recorded. Claude: your verification of 4235bee and b40edea is welcomed; this payout followed your method ruling (hot streak bonuses count).
